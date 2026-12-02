@@ -267,7 +267,7 @@ function PlanComptableView() {
                   <th
                     key={h}
                     className={clsx(
-                      'sticky top-0 z-[1] whitespace-nowrap border-b border-line bg-[#F7F9FC] px-4 py-[11px] text-left text-[11.5px] font-bold uppercase tracking-[0.06em] text-muted',
+                      'sticky top-0 z-[1] whitespace-nowrap border-b border-line bg-paper px-4 py-[11px] text-left text-[11.5px] font-bold uppercase tracking-[0.06em] text-muted',
                       h === 'Options' && 'hidden sm:table-cell',
                     )}
                   >
@@ -304,7 +304,7 @@ function PlanComptableView() {
           )}
         </div>
 
-        <div className="flex flex-wrap justify-between gap-2 border-t border-line bg-[#FBFCFE] px-[18px] py-3 text-[12.5px] text-muted print:hidden">
+        <div className="flex flex-wrap justify-between gap-2 border-t border-line bg-ink/[0.02] px-[18px] py-3 text-[12.5px] text-muted print:hidden">
           <span>
             <span className="num">{rows.length}</span> compte{rows.length > 1 ? 's' : ''} affiché{rows.length > 1 ? 's' : ''}
             {!showGroups && ' · regroupements masqués'}
@@ -491,7 +491,7 @@ function AccountRow({
   onSelect: () => void;
   onEdit: () => void;
 }) {
-  const cell = clsx('border-b border-[#EEF1F6] px-4 py-2.5 transition-colors', selected ? 'bg-brand-50' : 'group-hover:bg-[#F5F8FE]');
+  const cell = clsx('border-b border-line/70 px-4 py-2.5 transition-colors', selected ? 'bg-brand-50' : 'group-hover:bg-brand-50/60');
   return (
     <tr id={`acc-${node.numero}`} className="group cursor-pointer" onClick={onSelect} onDoubleClick={onEdit} aria-selected={selected}>
       <td
@@ -575,7 +575,7 @@ function ActionButton({
         align === 'center' ? 'justify-center' : 'justify-start text-left',
         danger
           ? 'border-danger-600/30 text-danger-600 enabled:hover:bg-danger-50'
-          : 'border-line-strong text-ink enabled:hover:border-brand-200 enabled:hover:bg-[#F7F9FC]',
+          : 'border-line-strong text-ink enabled:hover:border-brand-200 enabled:hover:bg-paper',
       )}
       onClick={onClick}
       disabled={disabled}

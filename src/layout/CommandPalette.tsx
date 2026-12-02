@@ -51,7 +51,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
 
   return createPortal(
     <div className="fixed inset-0 z-[55] flex items-start justify-center p-4 pt-[12vh]">
-      <div className="fixed inset-0 bg-ink/40 backdrop-blur-[2px]" onClick={onClose} />
+      <div className="fixed inset-0 bg-brand-950/50 backdrop-blur-[2px]" onClick={onClose} />
       <div className="relative w-full max-w-xl overflow-hidden rounded-2xl bg-surface shadow-pop" role="dialog" aria-label="Recherche rapide">
         <div className="flex items-center gap-3 border-b border-line px-4">
           <Search className="size-5 text-faint" />

@@ -22,6 +22,7 @@ import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 're
 import { Link } from 'react-router-dom';
 import { Logo } from '@/components/Logo';
 import { CountUp, Reveal, delay, useInView } from '@/components/motion';
+import { ThemeToggle } from '@/lib/theme';
 
 const NAV = [
   ['Fonctionnalités', '#fonctionnalites'],
@@ -75,11 +76,11 @@ const FEATURE_COLORS = [
 ];
 
 const PILL_COLORS = [
-  'bg-sky-50 text-sky-700 ring-sky-200',
-  'bg-violet-50 text-violet-700 ring-violet-200',
-  'bg-emerald-50 text-emerald-700 ring-emerald-200',
-  'bg-amber-50 text-amber-700 ring-amber-200',
-  'bg-rose-50 text-rose-700 ring-rose-200',
+  'bg-sky-50 text-sky-700 ring-sky-200 dark:bg-sky-400/10 dark:text-sky-300 dark:ring-sky-400/25',
+  'bg-violet-50 text-violet-700 ring-violet-200 dark:bg-violet-400/10 dark:text-violet-300 dark:ring-violet-400/25',
+  'bg-emerald-50 text-emerald-700 ring-emerald-200 dark:bg-emerald-400/10 dark:text-emerald-300 dark:ring-emerald-400/25',
+  'bg-amber-50 text-amber-700 ring-amber-200 dark:bg-amber-400/10 dark:text-amber-300 dark:ring-amber-400/25',
+  'bg-rose-50 text-rose-700 ring-rose-200 dark:bg-rose-400/10 dark:text-rose-300 dark:ring-rose-400/25',
 ];
 
 const TICKER = [
@@ -153,7 +154,7 @@ export default function LandingPage() {
       <header
         className={clsx(
           'sticky top-0 z-40 border-b transition-[background-color,box-shadow,border-color] duration-300',
-          scrolled ? 'border-line/80 bg-paper/85 shadow-[0_8px_24px_-16px_rgb(11_31_68/0.25)] backdrop-blur' : 'border-transparent bg-transparent',
+          scrolled ? 'border-line/80 bg-paper/85 shadow-[0_8px_24px_-16px_rgb(11_31_68/0.25)] dark:shadow-[0_8px_24px_-12px_rgb(0_0_0/0.6)] backdrop-blur' : 'border-transparent bg-transparent',
         )}
       >
         {/* Reading progress */}
@@ -179,6 +180,7 @@ export default function LandingPage() {
             ))}
           </nav>
           <div className="hidden items-center gap-2 md:flex">
+            <ThemeToggle className="size-9" />
             <Link to="/connexion" className="btn btn-ghost">
               Se connecter
             </Link>
@@ -186,9 +188,12 @@ export default function LandingPage() {
               Essai gratuit
             </Link>
           </div>
-          <button className="btn btn-ghost h-9 w-9 px-0 md:hidden" onClick={() => setMenu(!menu)} aria-label="Menu">
-            {menu ? <X className="size-5" /> : <Menu className="size-5" />}
-          </button>
+          <div className="flex items-center gap-1.5 md:hidden">
+            <ThemeToggle className="size-9" />
+            <button className="btn btn-ghost h-9 w-9 px-0" onClick={() => setMenu(!menu)} aria-label="Menu">
+              {menu ? <X className="size-5" /> : <Menu className="size-5" />}
+            </button>
+          </div>
         </div>
         {menu && (
           <div className="animate-fade border-t border-line bg-paper px-4 py-4 md:hidden">
@@ -215,11 +220,11 @@ export default function LandingPage() {
       <section ref={heroRef} onMouseMove={onHeroMove} className="relative -mt-16 overflow-hidden pt-16">
         <div aria-hidden className="pointer-events-none absolute inset-0">
           <div className="bg-grid absolute inset-0 [mask-image:radial-gradient(ellipse_70%_60%_at_50%_30%,black,transparent)]" />
-          <div className="animate-drift absolute -top-40 left-[20%] h-[480px] w-[720px] rounded-full bg-sky-200/60 blur-3xl" />
-          <div className="animate-drift absolute right-[4%] top-36 size-80 rounded-full bg-gold-200/70 blur-3xl" style={delay(-6000)} />
-          <div className="animate-drift absolute right-[28%] top-[-6rem] size-72 rounded-full bg-violet-200/60 blur-3xl" style={delay(-3000)} />
-          <div className="animate-drift absolute bottom-[-8rem] left-[-6rem] size-96 rounded-full bg-emerald-100/70 blur-3xl" style={delay(-11000)} />
-          <div className="animate-drift absolute bottom-10 right-[-4rem] size-72 rounded-full bg-rose-200/50 blur-3xl" style={delay(-14000)} />
+          <div className="animate-drift absolute -top-40 left-[20%] h-[480px] w-[720px] rounded-full bg-sky-200/60 blur-3xl dark:opacity-25" />
+          <div className="animate-drift absolute right-[4%] top-36 size-80 rounded-full bg-gold-200/70 blur-3xl dark:opacity-25" style={delay(-6000)} />
+          <div className="animate-drift absolute right-[28%] top-[-6rem] size-72 rounded-full bg-violet-200/60 blur-3xl dark:opacity-25" style={delay(-3000)} />
+          <div className="animate-drift absolute bottom-[-8rem] left-[-6rem] size-96 rounded-full bg-emerald-100/70 blur-3xl dark:opacity-25" style={delay(-11000)} />
+          <div className="animate-drift absolute bottom-10 right-[-4rem] size-72 rounded-full bg-rose-200/50 blur-3xl dark:opacity-25" style={delay(-14000)} />
           <div
             className="absolute inset-0 opacity-70 transition-opacity"
             style={{
@@ -299,9 +304,9 @@ export default function LandingPage() {
       <section className="bg-surface">
         <div className="mx-auto grid max-w-6xl gap-px px-4 md:grid-cols-3 md:px-6">
           {[
-            { icon: Building, title: 'Entreprises', text: 'Tenez votre comptabilité en interne, sans jargon inutile.', c: 'bg-sky-50 text-sky-600 group-hover:bg-sky-600' },
-            { icon: Briefcase, title: 'Cabinets comptables', text: 'Tous vos dossiers clients et leurs échéances au même endroit.', c: 'bg-violet-50 text-violet-600 group-hover:bg-violet-600' },
-            { icon: Banknote, title: 'Experts-comptables', text: 'Révision, états financiers et piste d’audit complète.', c: 'bg-emerald-50 text-emerald-600 group-hover:bg-emerald-600' },
+            { icon: Building, title: 'Entreprises', text: 'Tenez votre comptabilité en interne, sans jargon inutile.', c: 'bg-sky-50 text-sky-600 group-hover:bg-sky-600 dark:bg-sky-400/15 dark:text-sky-300 dark:group-hover:bg-sky-500' },
+            { icon: Briefcase, title: 'Cabinets comptables', text: 'Tous vos dossiers clients et leurs échéances au même endroit.', c: 'bg-violet-50 text-violet-600 group-hover:bg-violet-600 dark:bg-violet-400/15 dark:text-violet-300 dark:group-hover:bg-violet-500' },
+            { icon: Banknote, title: 'Experts-comptables', text: 'Révision, états financiers et piste d’audit complète.', c: 'bg-emerald-50 text-emerald-600 group-hover:bg-emerald-600 dark:bg-emerald-400/15 dark:text-emerald-300 dark:group-hover:bg-emerald-500' },
           ].map((a, i) => (
             <Reveal key={a.title} delay={i * 120} className="group flex items-start gap-4 py-8 md:px-6 first:md:pl-0">
               <span className={clsx('grid size-11 shrink-0 place-items-center rounded-xl transition-all duration-300 group-hover:-rotate-6 group-hover:text-white', a.c)}>
@@ -326,7 +331,7 @@ export default function LandingPage() {
             { value: 3, label: 'décimales pour le dinar', suffix: '', g: 'from-amber-500 to-rose-500' },
           ].map((s, i) => (
             <Reveal key={s.label} delay={i * 100} className="text-center">
-              <p className={clsx('animate-gradient bg-gradient-to-r bg-clip-text text-4xl font-extrabold tracking-tight text-transparent md:text-5xl', s.g)}>
+              <p className={clsx('animate-gradient bg-gradient-to-r bg-clip-text text-4xl font-extrabold tracking-tight text-transparent md:text-5xl dark:brightness-150', s.g)}>
                 <CountUp value={s.value} />
                 {s.suffix}
               </p>
@@ -357,7 +362,7 @@ export default function LandingPage() {
                 <div
                   aria-hidden
                   className={clsx(
-                    'absolute -right-16 -top-16 size-44 rounded-full opacity-30 blur-2xl transition-opacity duration-500 group-hover:opacity-100',
+                    'absolute -right-16 -top-16 size-44 rounded-full opacity-30 blur-2xl transition-opacity duration-500 group-hover:opacity-100 dark:opacity-10 dark:group-hover:opacity-35',
                     FEATURE_COLORS[i].glow,
                   )}
                 />
@@ -522,7 +527,7 @@ function RotatingWord() {
       <span
         key={w.text}
         aria-hidden
-        className={clsx('animate-word-in animate-gradient bg-gradient-to-r bg-clip-text pb-1 text-transparent', w.gradient)}
+        className={clsx('animate-word-in animate-gradient bg-gradient-to-r bg-clip-text pb-1 text-transparent dark:brightness-125', w.gradient)}
       >
         {w.text}
       </span>
@@ -607,8 +612,8 @@ function HeroPreview() {
       </Bubble>
       <div className="animate-float" style={{ animationDuration: '9s' }}>
         <div ref={tiltRef} className="glow-border rounded-2xl transition-transform duration-200 ease-out">
-        <div className="card overflow-hidden shadow-[0_40px_80px_-40px_rgb(11_31_68/0.45)]">
-          <div className="flex items-center gap-2 border-b border-line bg-[#F7F9FC] px-4 py-3">
+        <div className="card overflow-hidden shadow-[0_40px_80px_-40px_rgb(11_31_68/0.45)] dark:shadow-[0_40px_80px_-30px_rgb(0_0_0/0.8)]">
+          <div className="flex items-center gap-2 border-b border-line bg-paper px-4 py-3">
             <span className="size-2.5 rounded-full bg-[#F87171]/70" />
             <span className="size-2.5 rounded-full bg-gold-400/80" />
             <span className="size-2.5 rounded-full bg-success-600/50" />
@@ -620,7 +625,7 @@ function HeroPreview() {
                 key={r.n}
                 className={clsx(
                   'animate-slide-in flex items-center gap-3 px-4 py-2.5 text-sm transition-colors duration-500',
-                  i === active ? 'bg-brand-50 shadow-[inset_3px_0_0_var(--color-gold-500)]' : r.g && 'bg-[#FBFCFE]',
+                  i === active ? 'bg-brand-50 shadow-[inset_3px_0_0_var(--color-gold-500)]' : r.g && 'bg-ink/[0.02]',
                 )}
                 style={delay(600 + i * 90)}
               >

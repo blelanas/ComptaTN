@@ -23,7 +23,7 @@ Statut : ✅ fait · 🟡 partiel · ⬜ à faire
 | UI-03 | Recherche rapide `Ctrl+K` (pages, comptes ; plus tard tiers, pièces, écritures) | V1 | 🟡 |
 | UI-04 | Pages « Bientôt » qui décrivent les modules à venir | MVP | ✅ |
 | UI-05 | Responsive mobile / tablette | MVP | ✅ |
-| UI-06 | Mode sombre | V2 | ⬜ |
+| UI-06 | Mode sombre | V2 | ✅ |
 | UI-07 | Visites guidées / aide contextuelle | V2 | ⬜ |
 | UI-08 | Interface en arabe (RTL), en plus du français | V2 | ⬜ |
 | SY-01 | Backend + base de données (API, persistance serveur) | MVP | ✅ Firebase (Firestore) |

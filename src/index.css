@@ -48,6 +48,60 @@
   --shadow-pop: 0 12px 32px -8px rgb(22 26 38 / 0.18), 0 2px 6px rgb(22 26 38 / 0.06);
 }
 
+/* `dark:` utilities follow the .dark class on <html> (set by src/lib/theme.tsx). */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* ───────────────────────── Dark mode ─────────────────────────
+   Same token names, night values: components written with the tokens
+   (bg-surface, text-ink, border-line, bg-brand-50…) switch on their own.
+   brand-950 stays dark: it is the sidebar and the text on gold buttons. */
+:root.dark {
+  color-scheme: dark;
+
+  --color-paper: #0a1120;
+  --color-surface: #111b2e;
+  --color-line: #1f2b45;
+  --color-line-strong: #2b3a5a;
+  --color-ink: #e8edf6;
+  --color-ink-soft: #c2cbdc;
+  --color-muted: #94a0b9;
+  --color-faint: #6c7893;
+
+  --color-brand-50: #14234a;
+  --color-brand-100: #1c2f5c;
+  --color-brand-200: #b9c8e4;
+  --color-brand-300: #9db4e0;
+  --color-brand-400: #86a3dc;
+  --color-brand-500: #6f90d6;
+  --color-brand-600: #5b80cf;
+  --color-brand-700: #9ab4e6;
+  --color-brand-800: #bccdef;
+  --color-brand-900: #2f56a6;
+
+  --color-gold-50: #2a2312;
+  --color-gold-100: #3b3015;
+  --color-gold-200: #6b5420;
+  --color-gold-600: #e0b44c;
+  --color-gold-700: #ebc66e;
+
+  --color-success-50: #0f2a1e;
+  --color-success-600: #43c486;
+  --color-danger-50: #331517;
+  --color-danger-600: #ef5350;
+  --color-warning-50: #33230d;
+  --color-warning-600: #f2a541;
+
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.35), 0 0 0 1px rgb(255 255 255 / 0.02);
+  --shadow-pop: 0 16px 40px -8px rgb(0 0 0 / 0.6), 0 2px 8px rgb(0 0 0 / 0.4);
+}
+
+/* While the theme flips, skip transitions so every colour changes at once. */
+.theme-switching *,
+.theme-switching *::before,
+.theme-switching *::after {
+  transition: none !important;
+}
+
 @layer base {
   html {
     -webkit-font-smoothing: antialiased;
@@ -72,7 +126,7 @@
       transition-colors disabled:opacity-50 disabled:pointer-events-none whitespace-nowrap;
   }
   .btn-primary {
-    @apply bg-brand-900 text-white hover:bg-brand-700;
+    @apply bg-brand-900 text-white hover:bg-brand-700 dark:hover:bg-brand-600;
   }
   .btn-secondary {
     @apply bg-surface text-ink border border-line-strong hover:bg-paper;
@@ -194,6 +248,11 @@
     linear-gradient(to right, rgb(11 31 68 / 0.05) 1px, transparent 1px),
     linear-gradient(to bottom, rgb(11 31 68 / 0.05) 1px, transparent 1px);
   background-size: 44px 44px;
+}
+.dark .bg-grid {
+  background-image:
+    linear-gradient(to right, rgb(255 255 255 / 0.04) 1px, transparent 1px),
+    linear-gradient(to bottom, rgb(255 255 255 / 0.04) 1px, transparent 1px);
 }
 .bg-grid-light {
   background-image:

@@ -8,24 +8,26 @@ import clsx from 'clsx';
  * `tone="light"` is for dark backgrounds (sidebar): the R turns white, the
  * curve stays gold.
  */
-const NAVY = '#0B1F44';
 const GOLD = '#D4A12E';
 
 export function LogoMark({ className, tone = 'color' }: { className?: string; tone?: 'color' | 'light' }) {
-  const ink = tone === 'light' ? '#FFFFFF' : NAVY;
+  // In dark mode the navy R turns white so it stays visible.
+  const ink = tone === 'light' ? 'fill-white' : 'fill-[#0B1F44] dark:fill-white';
   return (
     <svg viewBox="0 0 44 37" className={clsx('shrink-0', className)} aria-hidden="true">
+      <g className={ink}>
       {/* R: top and bowl */}
       <path
-        fill={ink}
+       
         d="M7 0.8 10.8 5.2H24.5C28.4 5.2 30.4 7.4 30.4 10.4 30.4 14 27.5 17.6 23.8 20V21.6C31.5 18.6 37.8 14.6 37.8 9.4 37.8 4.2 33.6 0.8 27.5 0.8Z"
       />
       {/* R: leg */}
-      <path fill={ink} d="M24.6 28 32.5 23.8 44 36.8H32Z" />
+      <path d="M24.6 28 32.5 23.8 44 36.8H32Z" />
       {/* Bars (the stem of the R) */}
-      <path fill={ink} d="M7 20.3 11 18.6V26.6L7 28.2Z" />
-      <path fill={ink} d="M12.7 16.3 16.7 14.8V24.2L12.7 25.6Z" />
-      <path fill={ink} d="M18.3 12.3 22.3 10.8V22.2L18.3 23.6Z" />
+      <path d="M7 20.3 11 18.6V26.6L7 28.2Z" />
+      <path d="M12.7 16.3 16.7 14.8V24.2L12.7 25.6Z" />
+      <path d="M18.3 12.3 22.3 10.8V22.2L18.3 23.6Z" />
+      </g>
       {/* Gold curve */}
       <path
         fill={GOLD}
@@ -39,7 +41,7 @@ export function LogoMark({ className, tone = 'color' }: { className?: string; to
 export function Wordmark({ className, inverted = false }: { className?: string; inverted?: boolean }) {
   return (
     <span
-      className={clsx('font-extrabold leading-none tracking-tight', inverted ? 'text-white' : 'text-brand-900', className)}
+      className={clsx('font-extrabold leading-none tracking-tight', inverted ? 'text-white' : 'text-brand-950 dark:text-white', className)}
       role="img"
       aria-label="Raqib"
     >
