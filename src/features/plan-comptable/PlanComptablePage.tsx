@@ -20,6 +20,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { ConfirmDialog, useToast } from '@/components/ui';
 import { useCompany } from '@/lib/company';
+import { useCompta } from '@/features/saisie/store';
 import { canDelete, matchesQuery, suggestChildNumero, toCsv, validateNumero, type AccountNode } from './accounts';
 import { AccountModal, type AccountModalState } from './AccountModal';
 import { ImportDialog } from './ImportDialog';
@@ -121,6 +122,7 @@ function SaveIndicator() {
 
 function PlanComptableView() {
   const { accounts, tree, remove, update, reset } = usePlanComptable();
+  const { comptesUtilises, tiers } = useCompta();
   const { company } = useCompany();
   const toast = useToast();
   const [params, setParams] = useSearchParams();
@@ -170,7 +172,13 @@ function PlanComptableView() {
   // "Nouveau compte" proposes the next free number in the selected group (401 → 401xxxxx)
   // or in the family of the selected account (40100000 → 40100001).
   const suggestPrefix = current ? (current.isGroup ? current.numero : current.numero.slice(0, 3)) : null;
-  const deleteCheck = current ? canDelete(current.numero, tree) : null;
+  const deleteCheck = current
+    ? comptesUtilises.has(current.numero)
+      ? { ok: false, reason: 'Ce compte a des écritures : fermez-le plutôt.' }
+      : tiers.some((t) => t.compte === current.numero)
+        ? { ok: false, reason: 'C’est le compte d’un client ou fournisseur : supprimez le tiers.' }
+        : canDelete(current.numero, tree)
+    : null;
 
   const select = (numero: string) => setSelected((s) => (s === numero ? null : numero));
 

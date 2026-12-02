@@ -1,4 +1,8 @@
 import { sortAccounts, type Account } from '@/features/plan-comptable/accounts';
+import { moisDe } from '@/features/saisie/ecritures';
+import type { Journal } from '@/features/saisie/journaux';
+import { fromStored, remove, upsert, valider, type Compteurs } from '@/features/saisie/stockage';
+import type { Tiers } from '@/features/tiers/model';
 import { companyCode, exerciceCalendaire, type Company } from '@/features/societes/model';
 import { DemoLimitError, type Repository } from './repository';
 
@@ -6,6 +10,8 @@ import { DemoLimitError, type Repository } from './repository';
 
 const COMPANIES_KEY = 'raqib.demo.societes.v1';
 const planKey = (companyId: string) => `raqib.plan-comptable.v1.${companyId}`;
+const dataKey = (companyId: string, name: string) => `raqib.${name}.v1.${companyId}`;
+const moisKey = (companyId: string, mois: string) => dataKey(companyId, `ecritures-${mois}`);
 export const DEMO_UID = 'demo';
 
 function demoCompany(): Company {
@@ -97,6 +103,53 @@ export function createLocalRepository(): Repository {
 
     async savePlan(companyId, accounts) {
       write(planKey(companyId), accounts);
+    },
+
+    async loadJournaux(companyId) {
+      const list = get<Journal[]>(dataKey(companyId, 'journaux'));
+      return Array.isArray(list) && list.length > 0 ? list : null;
+    },
+
+    async saveJournaux(companyId, journaux) {
+      write(dataKey(companyId, 'journaux'), journaux);
+    },
+
+    async loadTiers(companyId) {
+      const list = get<Tiers[]>(dataKey(companyId, 'tiers'));
+      return Array.isArray(list) ? list : [];
+    },
+
+    async saveTiers(companyId, tiers) {
+      write(dataKey(companyId, 'tiers'), tiers);
+    },
+
+    async loadEcritures(companyId, mois) {
+      return mois.flatMap((m) => fromStored(get(moisKey(companyId, m))));
+    },
+
+    async saveEcriture(companyId, ecriture, ancienMois) {
+      const mois = moisDe(ecriture.date);
+      const moved = ancienMois && ancienMois !== mois ? ancienMois : null;
+      // Compute both months before writing, so a refusal changes nothing.
+      const old = moved ? remove(fromStored(get(moisKey(companyId, moved))), ecriture.id) : null;
+      const target = upsert(fromStored(get(moisKey(companyId, mois))), ecriture);
+      if (moved && old) write(moisKey(companyId, moved), old);
+      write(moisKey(companyId, mois), target);
+    },
+
+    async deleteEcriture(companyId, ecriture) {
+      const mois = moisDe(ecriture.date);
+      write(moisKey(companyId, mois), remove(fromStored(get(moisKey(companyId, mois))), ecriture.id));
+    },
+
+    async validerEcritures(companyId, annee, ecritures, par) {
+      const months = [...new Set(ecritures.map((e) => moisDe(e.date)))];
+      const compteurs: Compteurs = { ...(get<Compteurs>(dataKey(companyId, 'compteurs')) ?? {}) };
+      const byMonth = new Map(months.map((m) => [m, fromStored(get(moisKey(companyId, m)))]));
+      const validated = valider(byMonth, compteurs, ecritures, annee, par, new Date().toISOString());
+      write(dataKey(companyId, 'compteurs'), compteurs);
+      for (const [m, list] of byMonth) write(moisKey(companyId, m), list);
+      return validated;
     },
 
     async invite() {

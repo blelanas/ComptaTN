@@ -58,7 +58,7 @@ export const NAV: NavEntry[] = [
     {
       label: 'Saisie des journaux',
       path: '/app/saisie',
-      status: 'soon',
+      status: 'ready',
       description: 'Saisie au kilomètre, journal par journal et mois par mois.',
       upcoming: [
         'Mode folio au clavier (un journal × un mois)',
@@ -69,7 +69,7 @@ export const NAV: NavEntry[] = [
     {
       label: 'Liste des écritures',
       path: '/app/saisie/ecritures',
-      status: 'soon',
+      status: 'ready',
       description: 'Toutes les écritures, filtrables et exportables.',
       upcoming: ['Recherche par compte, journal, montant ou libellé', 'Contrôle des écritures déséquilibrées', 'Export Excel'],
     },
@@ -85,7 +85,7 @@ export const NAV: NavEntry[] = [
     {
       label: 'Journaux',
       path: '/app/comptabilite/journaux',
-      status: 'soon',
+      status: 'ready',
       description: 'Journaux auxiliaires et centralisateur.',
       upcoming: ['Journaux ACH, VTE, BQ, CAI, OD', 'Journal centralisateur par mois', 'Impression et export'],
     },
@@ -155,7 +155,7 @@ export const NAV: NavEntry[] = [
     {
       label: 'Clients & fournisseurs',
       path: '/app/tiers',
-      status: 'soon',
+      status: 'ready',
       description: 'Fiches clients et fournisseurs.',
       upcoming: ['Fiche tiers avec matricule fiscal', 'Compte auxiliaire créé automatiquement (401…, 411…)'],
     },

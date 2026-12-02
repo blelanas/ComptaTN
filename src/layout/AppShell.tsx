@@ -96,6 +96,7 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
                     <li key={item.path}>
                       <NavLink
                         to={item.path}
+                        end
                         onClick={onNavigate}
                         className={({ isActive }: { isActive: boolean }) =>
                           clsx(

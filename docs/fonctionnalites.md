@@ -28,7 +28,7 @@ Statut : ✅ fait · 🟡 partiel · ⬜ à faire
 | UI-08 | Interface en arabe (RTL), en plus du français | V2 | ⬜ |
 | SY-01 | Backend + base de données (API, persistance serveur) | MVP | ✅ Firebase (Firestore) |
 | SY-02 | Authentification (e-mail + mot de passe, réinitialisation, 2FA) | MVP | 🟡 tout sauf la 2FA |
-| SY-03 | Montants en TND à 3 décimales (millimes), arrondis maîtrisés | MVP | ⬜ |
+| SY-03 | Montants en TND à 3 décimales (millimes), arrondis maîtrisés | MVP | ✅ |
 
 ## 1. Sociétés, utilisateurs et abonnements
 
@@ -50,28 +50,28 @@ Statut : ✅ fait · 🟡 partiel · ⬜ à faire
 | PC-02 | Numérotation à 8 chiffres (mouvement) et regroupements à 2–3 chiffres, type déduit du numéro, filtre par classe (1 à 7, Fournisseurs, Clients, État) | MVP | ✅ |
 | PC-03 | Création de compte avec aperçu du rattachement et suggestion du prochain numéro libre | MVP | ✅ |
 | PC-04 | Modification du libellé, fermeture / réouverture d’un compte | MVP | ✅ |
-| PC-05 | Suppression protégée (refusée si sous-comptes ; plus tard si écritures) | MVP | 🟡 |
+| PC-05 | Suppression protégée (refusée si sous-comptes, écritures ou tiers rattaché) | MVP | ✅ |
 | PC-06 | Recherche par numéro ou libellé (sans accents), filtre par classe, bascule « Afficher les regroupements » | MVP | ✅ |
 | PC-07 | Import CSV / Excel avec aperçu (nouveau, modifié, identique, erreur) | MVP | ✅ CSV |
 | PC-08 | Export CSV compatible Excel | MVP | ✅ |
 | PC-09 | Import d’un fichier `.xlsx` natif et import assisté par IA (colonnes devinées) | V2 | ⬜ |
 | PC-10 | Impression / PDF du plan | V1 | ⬜ |
 | PC-11 | Longueur de compte paramétrable (ex. 8 chiffres complétés par des zéros) | V1 | ⬜ |
-| PC-12 | Comptes auxiliaires de tiers créés automatiquement (401xxxxx, 411xxxxx) | V1 | ⬜ |
+| PC-12 | Comptes auxiliaires de tiers créés automatiquement (401xxxxx, 411xxxxx) | V1 | ✅ |
 
 ## 3. Journaux et saisie
 
 | ID | Fonctionnalité | Priorité | Statut |
 |----|----------------|----------|--------|
-| JO-01 | Journaux paramétrables (ACH, VTE, BQ, CAI, OD, AN), compte de contrepartie par défaut | MVP | ⬜ |
-| SA-01 | Saisie d’une pièce (lignes débit / crédit, contrôle d’équilibre en direct) | MVP | ⬜ |
-| SA-02 | Saisie rapide en 3 champs : tiers + montant TTC + taux de TVA → lignes générées (HT, TVA, timbre) | MVP | ⬜ |
+| JO-01 | Journaux paramétrables (ACH, VTE, BQ, CAI, OD, AN), compte de contrepartie par défaut | MVP | ✅ |
+| SA-01 | Saisie d’une pièce (lignes débit / crédit, contrôle d’équilibre en direct) | MVP | ✅ |
+| SA-02 | Saisie rapide en 3 champs : tiers + montant TTC + taux de TVA → lignes générées (HT, TVA, timbre) | MVP | ✅ |
 | SA-03 | Mode folio (un journal × un mois) entièrement au clavier, autocomplétion des comptes | V1 | ⬜ |
-| SA-04 | Brouillard → validation, numérotation chronologique sans trou | MVP | ⬜ |
+| SA-04 | Brouillard → validation, numérotation chronologique sans trou | MVP | ✅ |
 | SA-05 | Modèles d’écritures et écritures récurrentes (loyers, abonnements) | V1 | ⬜ |
 | SA-06 | Pièces jointes sur chaque écriture | V1 | ⬜ |
 | SA-07 | Contre-passation et extourne automatique | V1 | ⬜ |
-| SA-08 | Liste des écritures avec filtres et recherche | MVP | ⬜ |
+| SA-08 | Liste des écritures avec filtres et recherche | MVP | ✅ |
 
 ## 4. Consultation et révision
 
@@ -101,7 +101,7 @@ Statut : ✅ fait · 🟡 partiel · ⬜ à faire
 
 | ID | Fonctionnalité | Priorité | Statut |
 |----|----------------|----------|--------|
-| TI-01 | Fiches clients et fournisseurs (matricule fiscal, adresse, conditions de paiement) | MVP | ⬜ |
+| TI-01 | Fiches clients et fournisseurs (matricule fiscal, adresse, conditions de paiement) | MVP | ✅ |
 | TI-02 | Profil fiscal du tiers (assujetti, exonéré, export, retenue à la source applicable) | V1 | ⬜ |
 | TI-03 | Solde et historique par tiers | MVP | ⬜ |
 
@@ -170,7 +170,7 @@ Statut : ✅ fait · 🟡 partiel · ⬜ à faire
 | ID | Fonctionnalité | Priorité | Statut |
 |----|----------------|----------|--------|
 | TB-01 | Tableau de bord : guide de démarrage, résumé du plan comptable | MVP | ✅ |
-| TB-02 | Indicateurs réels : CA, charges, trésorerie, résultat provisoire, créances, dettes | MVP | 🟡 emplacements prêts |
+| TB-02 | Indicateurs réels : CA, charges, trésorerie, résultat provisoire, créances, dettes | MVP | 🟡 CA, charges, trésorerie, résultat |
 | TB-03 | Graphique d’activité mensuelle | V1 | ⬜ |
 | TB-04 | Points d’attention (brouillons à valider, trésorerie négative, déclarations) | V1 | ⬜ |
 
@@ -180,7 +180,7 @@ Statut : ✅ fait · 🟡 partiel · ⬜ à faire
 
 1. ✅ **UI-01/02, PC-01→08** : landing, interface, plan comptable
 2. ✅ **SY-01/02, SO-01→04** : backend, authentification, sociétés et exercices
-3. **JO-01, SA-01/02/04/08, TI-01** : journaux, saisie, tiers
+3. ✅ **JO-01, SA-01/02/04/08, TI-01** : journaux, saisie, tiers
 4. **CO-01→03, CL-01** : journaux, grand livre, balance, balance d’ouverture
 5. **FI-01/02, EF-01/02/06** : fiscalité et états financiers
 6. Banque, factures, immobilisations, cabinet, puis les différenciants V2 (OCR, El Fatoora, TEJ)

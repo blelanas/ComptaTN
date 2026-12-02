@@ -8,6 +8,7 @@ import {
   getDoc,
   getDocs,
   query,
+  runTransaction,
   serverTimestamp,
   setDoc,
   updateDoc,
@@ -17,6 +18,10 @@ import {
   type Firestore,
 } from 'firebase/firestore';
 import { sortAccounts, type Account } from '@/features/plan-comptable/accounts';
+import { moisDe } from '@/features/saisie/ecritures';
+import type { Journal } from '@/features/saisie/journaux';
+import { fromStored, remove, toStored, upsert, valider, type Compteurs } from '@/features/saisie/stockage';
+import type { Tiers } from '@/features/tiers/model';
 import {
   companyCode,
   emailKey,
@@ -32,10 +37,16 @@ import type { Repository } from './repository';
  *
  *   companies/{companyId}            company info, exercices, members, pending invites
  *   companies/{companyId}/data/plan  the chart of accounts, one document
+ *   companies/{companyId}/data/journaux             journals (ACH, VTE, BQ…)
+ *   companies/{companyId}/data/tiers                customers and suppliers
+ *   companies/{companyId}/data/ecritures-YYYY-MM    the entries of one month
+ *   companies/{companyId}/data/compteurs            last number of each journal per exercice
  *   invitations/{companyId}__{email} lets an invited person find the invitation
  *
  * The chart of accounts is a single document so that opening it costs one read
- * (the free plan allows 50 000 reads a day).
+ * (the free plan allows 50 000 reads a day). Entries are grouped by month: a
+ * whole exercice costs 12 reads, and a month holds a few thousand entries
+ * (1 MiB per document).
  */
 
 export interface RepositoryUser {
@@ -65,6 +76,8 @@ function toCompany(id: string, data: DocumentData): Company {
 export function createFirestoreRepository(db: Firestore, user: RepositoryUser): Repository {
   const companyRef = (id: string) => doc(db, 'companies', id);
   const planRef = (id: string) => doc(db, 'companies', id, 'data', 'plan');
+  const dataRef = (id: string, name: string) => doc(db, 'companies', id, 'data', name);
+  const moisRef = (id: string, mois: string) => dataRef(id, `ecritures-${mois}`);
   const invitationRef = (companyId: string, email: string) => doc(db, 'invitations', invitationId(companyId, email));
   const me = { nom: user.nom, email: emailKey(user.email) };
 
@@ -114,6 +127,94 @@ export function createFirestoreRepository(db: Firestore, user: RepositoryUser): 
         accounts: accounts.map(({ numero, libelle, actif, origine }) => ({ numero, libelle, actif, origine })),
         updatedAt: serverTimestamp(),
         updatedBy: user.uid,
+      });
+    },
+
+    async loadJournaux(companyId) {
+      const snap = await getDoc(dataRef(companyId, 'journaux'));
+      const list = snap.exists() ? (snap.data().journaux as Journal[] | undefined) : undefined;
+      return Array.isArray(list) && list.length > 0 ? list : null;
+    },
+
+    async saveJournaux(companyId, journaux) {
+      await setDoc(dataRef(companyId, 'journaux'), {
+        journaux: journaux.map(({ code, libelle, type, contrepartie, actif }) => ({ code, libelle, type, contrepartie, actif })),
+        updatedAt: serverTimestamp(),
+        updatedBy: user.uid,
+      });
+    },
+
+    async loadTiers(companyId) {
+      const snap = await getDoc(dataRef(companyId, 'tiers'));
+      const list = snap.exists() ? (snap.data().tiers as Tiers[] | undefined) : undefined;
+      return Array.isArray(list) ? list : [];
+    },
+
+    async saveTiers(companyId, tiers) {
+      await setDoc(dataRef(companyId, 'tiers'), {
+        tiers: tiers.map((t) => ({
+          id: t.id,
+          type: t.type,
+          nom: t.nom,
+          matriculeFiscal: t.matriculeFiscal,
+          adresse: t.adresse,
+          ville: t.ville,
+          telephone: t.telephone,
+          email: t.email,
+          delaiPaiement: t.delaiPaiement,
+          compte: t.compte,
+          actif: t.actif,
+        })),
+        updatedAt: serverTimestamp(),
+        updatedBy: user.uid,
+      });
+    },
+
+    async loadEcritures(companyId, mois) {
+      const snaps = await Promise.all(mois.map((m) => getDoc(moisRef(companyId, m))));
+      return snaps.flatMap((snap) => (snap.exists() ? fromStored(snap.data().ecritures) : []));
+    },
+
+    async saveEcriture(companyId, ecriture, ancienMois) {
+      const mois = moisDe(ecriture.date);
+      const moved = ancienMois && ancienMois !== mois ? ancienMois : null;
+      await runTransaction(db, async (tx) => {
+        const target = await tx.get(moisRef(companyId, mois));
+        const old = moved ? await tx.get(moisRef(companyId, moved)) : null;
+        if (moved && old) {
+          const list = remove(old.exists() ? fromStored(old.data().ecritures) : [], ecriture.id);
+          tx.set(moisRef(companyId, moved), { ecritures: list, updatedAt: serverTimestamp() });
+        }
+        const list = upsert(target.exists() ? fromStored(target.data().ecritures) : [], ecriture);
+        tx.set(moisRef(companyId, mois), { ecritures: list, updatedAt: serverTimestamp() });
+      });
+    },
+
+    async deleteEcriture(companyId, ecriture) {
+      const mois = moisDe(ecriture.date);
+      await runTransaction(db, async (tx) => {
+        const snap = await tx.get(moisRef(companyId, mois));
+        const list = remove(snap.exists() ? fromStored(snap.data().ecritures) : [], ecriture.id);
+        tx.set(moisRef(companyId, mois), { ecritures: list, updatedAt: serverTimestamp() });
+      });
+    },
+
+    async validerEcritures(companyId, annee, ecritures, par) {
+      const months = [...new Set(ecritures.map((e) => moisDe(e.date)))];
+      return runTransaction(db, async (tx) => {
+        const counterSnap = await tx.get(dataRef(companyId, 'compteurs'));
+        const monthSnaps = await Promise.all(months.map((m) => tx.get(moisRef(companyId, m))));
+        const compteurs: Compteurs = { ...((counterSnap.exists() ? counterSnap.data().compteurs : null) ?? {}) };
+        const byMonth = new Map(
+          months.map((m, i) => [m, monthSnaps[i].exists() ? fromStored(monthSnaps[i].data().ecritures) : []]),
+        );
+        const validated = valider(byMonth, compteurs, ecritures, annee, par, new Date().toISOString());
+        if (validated.length === 0) return [];
+        tx.set(dataRef(companyId, 'compteurs'), { compteurs, updatedAt: serverTimestamp() });
+        for (const [m, list] of byMonth) {
+          tx.set(moisRef(companyId, m), { ecritures: list.map(toStored), updatedAt: serverTimestamp() });
+        }
+        return validated;
       });
     },
 
