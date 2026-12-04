@@ -15,6 +15,15 @@
       onload="this.media='all'"
     />
     <title>Raqib — Comptabilité tunisienne</title>
+    <!-- Apply the saved theme before the first paint (no white flash in dark mode). -->
+    <script>
+      try {
+        var t = localStorage.getItem('raqib-theme');
+        if (t === 'dark' || (t !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches)) {
+          document.documentElement.classList.add('dark');
+        }
+      } catch (e) {}
+    </script>
   </head>
   <body>
     <div id="root"></div>

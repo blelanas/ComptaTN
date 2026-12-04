@@ -21,6 +21,7 @@ import { Spinner } from '@/components/FullPageLoader';
 import { validateEmail } from '@/features/societes/model';
 import { errorMessage } from '@/lib/errors';
 import { useSession } from '@/lib/session';
+import { ThemeToggle } from '@/lib/theme';
 
 export type AuthMode = 'connexion' | 'inscription' | 'reset';
 
@@ -264,6 +265,7 @@ export default function AuthPage({ mode }: { mode: AuthMode }) {
           <Link to="/" className="lg:hidden" aria-label="Raqib, accueil">
             <Logo />
           </Link>
+          <div className="flex items-center gap-3">
           <span className="hidden text-muted sm:inline">
             {mode === 'connexion' ? (
               <>
@@ -281,12 +283,14 @@ export default function AuthPage({ mode }: { mode: AuthMode }) {
               </>
             )}
           </span>
+          <ThemeToggle />
+          </div>
         </div>
 
         <div className="relative flex flex-1 items-center justify-center py-10">
         <div
           key={mode}
-          className="animate-rise w-full max-w-[420px] rounded-3xl border border-line bg-surface/95 p-7 shadow-[0_30px_70px_-35px_rgb(11_31_68/0.35)] backdrop-blur sm:p-9"
+          className="animate-rise w-full max-w-[420px] rounded-3xl border border-line bg-surface/95 p-7 shadow-[0_30px_70px_-35px_rgb(11_31_68/0.35)] dark:shadow-[0_30px_70px_-30px_rgb(0_0_0/0.8)] backdrop-blur sm:p-9"
         >
           <span className="grid size-12 place-items-center rounded-2xl bg-brand-50 ring-1 ring-brand-100">
             <LogoMark className="h-6 w-7" />

@@ -48,7 +48,7 @@ export function Modal({ open, onClose, title, description, children, footer, siz
   if (!open) return null;
   return createPortal(
     <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto p-4 pt-[10vh]">
-      <div className="fixed inset-0 bg-ink/40 backdrop-blur-[2px]" onClick={onClose} />
+      <div className="fixed inset-0 bg-brand-950/50 backdrop-blur-[2px]" onClick={onClose} />
       <div
         role="dialog"
         aria-modal="true"
@@ -82,7 +82,7 @@ export function Drawer({ open, onClose, title, description, children, footer }: 
   if (!open) return null;
   return createPortal(
     <div className="fixed inset-0 z-50">
-      <div className="fixed inset-0 bg-ink/30" onClick={onClose} />
+      <div className="fixed inset-0 bg-brand-950/40" onClick={onClose} />
       <aside
         role="dialog"
         aria-modal="true"
@@ -179,7 +179,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             role="status"
             className={clsx(
               'rounded-xl px-4 py-2.5 text-sm font-medium text-white shadow-pop',
-              t.tone === 'success' ? 'bg-ink' : 'bg-danger-600',
+              t.tone === 'success' ? 'bg-brand-950 ring-1 ring-white/10' : 'bg-danger-600',
             )}
           >
             {t.message}

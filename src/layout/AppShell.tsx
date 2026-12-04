@@ -10,6 +10,7 @@ import { CommandPalette } from '@/layout/CommandPalette';
 import { useCompany } from '@/lib/company';
 import { NAV, type NavEntry, type NavItem } from '@/lib/navigation';
 import { useCurrentUser, useSession } from '@/lib/session';
+import { ThemeToggle } from '@/lib/theme';
 
 const isActivePath = (pathname: string, item: NavItem) =>
   item.path === '/app' ? pathname === '/app' : pathname === item.path || pathname.startsWith(`${item.path}/`);
@@ -240,8 +241,9 @@ function Topbar({ onMenu, onSearch }: { onMenu: () => void; onSearch: () => void
           <span className="hidden flex-1 truncate text-left xl:block">Rechercher…</span>
           <span className="kbd hidden xl:inline-flex">Ctrl K</span>
         </button>
+        <ThemeToggle />
         <Link to="/app/parametres" className="flex items-center gap-2.5 rounded-full py-1 pl-1 pr-3 hover:bg-paper" title="Paramètres">
-          <span className="grid size-10 place-items-center rounded-full bg-brand-900 text-[13px] font-extrabold text-white shadow-[0_0_0_2px_#fff,0_0_0_4px_var(--color-gold-500)]">
+          <span className="grid size-10 place-items-center rounded-full bg-brand-900 text-[13px] font-extrabold text-white shadow-[0_0_0_2px_var(--color-surface),0_0_0_4px_var(--color-gold-500)]">
             {initials(user.nom)}
           </span>
           <span className="hidden flex-col leading-tight md:flex">
