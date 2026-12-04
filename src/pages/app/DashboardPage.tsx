@@ -2,6 +2,9 @@ import clsx from 'clsx';
 import { ArrowRight, Check, Landmark, ListTree, ReceiptText, Scale, TrendingDown, TrendingUp, Wallet } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { usePlanComptable } from '@/features/plan-comptable/store';
+import { soldeDesComptes } from '@/features/saisie/ecritures';
+import { useCompta } from '@/features/saisie/store';
+import { formatMontant } from '@/lib/money';
 import { formatDate } from '@/features/societes/model';
 import { useCompany } from '@/lib/company';
 
@@ -19,6 +22,16 @@ export default function DashboardPage() {
   const imputables = nodes.filter((n) => !n.isGroup).length;
   const personnalises = nodes.filter((n) => n.origine === 'perso').length;
   const loading = status !== 'ready';
+  const compta = useCompta();
+  const hasEntries = compta.status === 'ready' && compta.ecritures.length > 0;
+  const produits = -soldeDesComptes(compta.soldes, ['7']);
+  const charges = soldeDesComptes(compta.soldes, ['6']);
+  const values = [
+    -soldeDesComptes(compta.soldes, ['70']),
+    charges,
+    soldeDesComptes(compta.soldes, ['53', '54']),
+    produits - charges,
+  ];
 
   const steps = [
     {
@@ -47,7 +60,14 @@ export default function DashboardPage() {
       done: company.memberIds.length > 1 || Object.keys(company.invites).length > 0,
       ready: true,
     },
-    { title: 'Saisissez votre première écriture', text: 'Tiers, montant TTC, taux de TVA : Raqib génère les lignes.', to: '/app/saisie', cta: 'Bientôt', done: false, ready: false },
+    {
+      title: 'Saisissez votre première écriture',
+      text: 'Tiers, montant TTC, taux de TVA : Raqib génère les lignes.',
+      to: '/app/saisie',
+      cta: 'Saisir',
+      done: hasEntries,
+      ready: true,
+    },
   ];
 
   return (
@@ -78,16 +98,18 @@ export default function DashboardPage() {
       </section>
 
       <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {KPIS.map((k) => (
+        {KPIS.map((k, i) => (
           <div key={k.label} className="card p-5">
             <div className="flex items-center justify-between">
               <p className="text-sm font-medium text-muted">{k.label}</p>
               <k.icon className="size-4 text-faint" />
             </div>
-            <p className="num mt-3 text-2xl font-extrabold text-faint">
-              — <span className="text-sm font-semibold">TND</span>
+            <p className={clsx('num mt-3 text-2xl font-extrabold', hasEntries ? (values[i] < 0 ? 'text-danger-600' : 'text-ink') : 'text-faint')}>
+              {hasEntries ? formatMontant(values[i]) : '—'} <span className="text-sm font-semibold">TND</span>
             </p>
-            <p className="mt-1 text-xs text-faint">{k.hint} · dès la première écriture</p>
+            <p className="mt-1 text-xs text-faint">
+              {k.hint} · {hasEntries ? 'brouillards compris' : 'dès la première écriture'}
+            </p>
           </div>
         ))}
       </section>

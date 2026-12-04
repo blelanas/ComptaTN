@@ -7,6 +7,11 @@ import DashboardPage from '@/pages/app/DashboardPage';
 import ComingSoonPage from '@/pages/app/ComingSoonPage';
 import PlanComptablePage from '@/features/plan-comptable/PlanComptablePage';
 import { PlanComptableProvider } from '@/features/plan-comptable/store';
+import EcrituresPage from '@/features/saisie/EcrituresPage';
+import JournauxPage from '@/features/saisie/JournauxPage';
+import SaisiePage from '@/features/saisie/SaisiePage';
+import { ComptaProvider } from '@/features/saisie/store';
+import TiersPage from '@/features/tiers/TiersPage';
 import OnboardingPage from '@/features/societes/OnboardingPage';
 import SettingsPage from '@/features/societes/SettingsPage';
 import { NAV_ITEMS } from '@/lib/navigation';
@@ -47,7 +52,9 @@ export default function App() {
             <RequireSession>
               <CompanyProvider onboarding={<OnboardingPage />}>
                 <PlanComptableProvider>
-                  <AppShell />
+                  <ComptaProvider>
+                    <AppShell />
+                  </ComptaProvider>
                 </PlanComptableProvider>
               </CompanyProvider>
             </RequireSession>
@@ -55,6 +62,10 @@ export default function App() {
         >
           <Route index element={<DashboardPage />} />
           <Route path="comptabilite/plan-comptable" element={<PlanComptablePage />} />
+          <Route path="comptabilite/journaux" element={<JournauxPage />} />
+          <Route path="saisie" element={<SaisiePage />} />
+          <Route path="saisie/ecritures" element={<EcrituresPage />} />
+          <Route path="tiers" element={<TiersPage />} />
           <Route path="parametres" element={<SettingsPage />} />
           {NAV_ITEMS.filter((item) => item.status === 'soon').map((item) => (
             <Route key={item.path} path={item.path.replace(/^\/app\//, '')} element={<ComingSoonPage item={item} />} />

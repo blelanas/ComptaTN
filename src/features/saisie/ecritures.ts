@@ -1,0 +1,423 @@
+/**
+ * Écritures (journal entries): pure logic, no React. Covered by ecritures.test.ts.
+ *
+ * - Amounts are whole millimes (see src/lib/money.ts).
+ * - An entry is first a *brouillard* (draft): it can be changed or deleted.
+ * - Validating it gives it a number with no gap per journal and exercice
+ *   (ACH-2026-00001, ACH-2026-00002…) and locks it.
+ * - Only 8-digit, open accounts take entries; debit and credit must balance to validate.
+ */
+import { MOUVEMENT_LENGTH, type Account } from '@/features/plan-comptable/accounts';
+import type { Exercice } from '@/features/societes/model';
+import { arrondi, formatMontant, type Millimes } from '@/lib/money';
+import type { Journal, JournalType } from './journaux';
+
+export interface LigneEcriture {
+  compte: string;
+  libelle: string;
+  debit: Millimes;
+  credit: Millimes;
+}
+
+export type StatutEcriture = 'brouillard' | 'validee';
+
+export interface Ecriture {
+  id: string;
+  journal: string;
+  /** ISO date (YYYY-MM-DD). */
+  date: string;
+  /** Reference of the document: invoice number, cheque number… */
+  piece: string;
+  libelle: string;
+  lignes: LigneEcriture[];
+  statut: StatutEcriture;
+  /** Set at validation: ACH-2026-00001. Empty for drafts. */
+  numero: string;
+  creePar: string;
+  creeLe: string;
+  validePar: string;
+  valideLe: string;
+}
+
+export type EcritureDraft = Pick<Ecriture, 'journal' | 'date' | 'piece' | 'libelle' | 'lignes'>;
+
+export const PIECE_MAX = 40;
+export const LIBELLE_ECRITURE_MAX = 120;
+export const LIGNES_MAX = 200;
+
+export function newEcritureId(): string {
+  return `e${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+}
+
+export function emptyLigne(): LigneEcriture {
+  return { compte: '', libelle: '', debit: 0, credit: 0 };
+}
+
+export function isEmptyLigne(l: LigneEcriture): boolean {
+  return !l.compte.trim() && l.debit === 0 && l.credit === 0;
+}
+
+// ───────────────────────────── Periods ─────────────────────────────
+
+/** '2026-03-15' → '2026-03'. Entries are stored month by month. */
+export function moisDe(date: string): string {
+  return date.slice(0, 7);
+}
+
+/** Every month of the exercice, in order: ['2026-01', …, '2026-12']. */
+export function moisDeExercice(exercice: Pick<Exercice, 'debut' | 'fin'>): string[] {
+  const out: string[] = [];
+  let [y, m] = exercice.debut.slice(0, 7).split('-').map(Number);
+  const [endY, endM] = exercice.fin.slice(0, 7).split('-').map(Number);
+  while (y < endY || (y === endY && m <= endM)) {
+    out.push(`${y}-${String(m).padStart(2, '0')}`);
+    m++;
+    if (m > 12) {
+      m = 1;
+      y++;
+    }
+    if (out.length > 36) break;
+  }
+  return out;
+}
+
+const MOIS_NOMS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+
+/** '2026-03' → 'Mars 2026' (or 'Mars' when short). */
+export function moisLabel(mois: string, short = false): string {
+  const [y, m] = mois.split('-').map(Number);
+  const nom = MOIS_NOMS[m - 1] ?? mois;
+  const cap = nom.charAt(0).toUpperCase() + nom.slice(1);
+  return short ? cap : `${cap} ${y}`;
+}
+
+/** Last day of a month: '2026-02' → '2026-02-28'. */
+export function finDeMois(mois: string): string {
+  const [y, m] = mois.split('-').map(Number);
+  const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  return `${mois}-${String(last).padStart(2, '0')}`;
+}
+
+export function isValidIsoDate(date: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return false;
+  const d = new Date(`${date}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === date;
+}
+
+// ───────────────────────────── Totals and checks ─────────────────────────────
+
+export interface Totaux {
+  debit: Millimes;
+  credit: Millimes;
+  /** debit − credit: 0 when the entry balances. */
+  ecart: Millimes;
+}
+
+export function totaux(lignes: LigneEcriture[]): Totaux {
+  let debit = 0;
+  let credit = 0;
+  for (const l of lignes) {
+    debit += l.debit;
+    credit += l.credit;
+  }
+  return { debit, credit, ecart: debit - credit };
+}
+
+export interface LigneErrors {
+  compte?: string;
+  montant?: string;
+}
+
+export interface EcritureErrors {
+  journal?: string;
+  date?: string;
+  piece?: string;
+  libelle?: string;
+  /** Errors per line index (empty lines are ignored). */
+  lignes: Record<number, LigneErrors>;
+  /** Problems about the whole entry: no lines, not balanced… */
+  global?: string;
+}
+
+export function hasErrors(errors: EcritureErrors): boolean {
+  return Boolean(
+    errors.journal || errors.date || errors.piece || errors.libelle || errors.global || Object.keys(errors.lignes).length > 0,
+  );
+}
+
+export interface ValidationContext {
+  accounts: Account[];
+  journaux: Journal[];
+  exercice: Pick<Exercice, 'debut' | 'fin' | 'statut'>;
+}
+
+/**
+ * @param pourValider true for validation (must balance); false to save a draft
+ * (may be unbalanced, so work can be finished later).
+ */
+export function validateEcriture(draft: EcritureDraft, ctx: ValidationContext, pourValider: boolean): EcritureErrors {
+  const errors: EcritureErrors = { lignes: {} };
+  const journal = ctx.journaux.find((j) => j.code === draft.journal);
+  if (!journal) errors.journal = 'Choisissez un journal.';
+  else if (!journal.actif) errors.journal = 'Ce journal est fermé.';
+
+  if (ctx.exercice.statut === 'cloture') errors.date = 'Cet exercice est clôturé.';
+  else if (!isValidIsoDate(draft.date)) errors.date = 'Date invalide.';
+  else if (draft.date < ctx.exercice.debut || draft.date > ctx.exercice.fin) errors.date = 'La date doit être dans l’exercice.';
+
+  if (draft.piece.trim().length > PIECE_MAX) errors.piece = `${PIECE_MAX} caractères au maximum.`;
+  const libelle = draft.libelle.trim();
+  if (libelle.length > LIBELLE_ECRITURE_MAX) errors.libelle = `${LIBELLE_ECRITURE_MAX} caractères au maximum.`;
+  else if (!libelle && pourValider) errors.libelle = 'Le libellé est obligatoire.';
+
+  const byNumero = new Map(ctx.accounts.map((a) => [a.numero, a]));
+  const lignes = draft.lignes.filter((l) => !isEmptyLigne(l));
+  draft.lignes.forEach((l, i) => {
+    if (isEmptyLigne(l)) return;
+    const e: LigneErrors = {};
+    const compte = l.compte.trim();
+    const account = byNumero.get(compte);
+    if (!compte) e.compte = 'Compte obligatoire.';
+    else if (!account) e.compte = 'Compte inconnu.';
+    else if (compte.length !== MOUVEMENT_LENGTH) e.compte = 'Regroupement : choisissez un compte à 8 chiffres.';
+    else if (!account.actif) e.compte = 'Compte fermé.';
+    if (l.debit < 0 || l.credit < 0) e.montant = 'Montant négatif.';
+    else if (l.debit > 0 && l.credit > 0) e.montant = 'Débit ou crédit, pas les deux.';
+    else if (l.debit === 0 && l.credit === 0) e.montant = 'Montant manquant.';
+    if (e.compte || e.montant) errors.lignes[i] = e;
+  });
+
+  if (lignes.length === 0) errors.global = 'Ajoutez au moins une ligne.';
+  else if (lignes.length > LIGNES_MAX) errors.global = `${LIGNES_MAX} lignes au maximum.`;
+  else if (pourValider) {
+    const t = totaux(lignes);
+    if (lignes.length < 2) errors.global = 'Une écriture a au moins deux lignes.';
+    else if (t.ecart !== 0) errors.global = `L’écriture n’est pas équilibrée (écart ${formatMontant(Math.abs(t.ecart))}).`;
+  }
+  return errors;
+}
+
+/** Trims texts and drops empty lines; line labels default to the entry label. */
+export function cleanEcriture(draft: EcritureDraft): EcritureDraft {
+  const libelle = draft.libelle.trim();
+  return {
+    journal: draft.journal,
+    date: draft.date,
+    piece: draft.piece.trim(),
+    libelle,
+    lignes: draft.lignes
+      .filter((l) => !isEmptyLigne(l))
+      .map((l) => ({ compte: l.compte.trim(), libelle: l.libelle.trim() || libelle, debit: l.debit, credit: l.credit })),
+  };
+}
+
+/** Amount to put on a new line so that the entry balances. */
+export function ligneDEquilibre(lignes: LigneEcriture[]): Pick<LigneEcriture, 'debit' | 'credit'> {
+  const { ecart } = totaux(lignes);
+  return ecart > 0 ? { debit: 0, credit: ecart } : { debit: -ecart, credit: 0 };
+}
+
+// ───────────────────────────── Numbering ─────────────────────────────
+
+/** ACH-2026-00012 */
+export function formatNumero(journal: string, annee: number, sequence: number): string {
+  return `${journal}-${annee}-${String(sequence).padStart(5, '0')}`;
+}
+
+/** Key of the sequence counter of a journal for an exercice. */
+export function compteurKey(journal: string, annee: number): string {
+  return `${journal}-${annee}`;
+}
+
+/**
+ * Order in which drafts are numbered when validated together: by date, then
+ * by creation time, so numbers follow the chronology.
+ */
+export function ordreDeValidation(ecritures: Ecriture[]): Ecriture[] {
+  return [...ecritures].sort((a, b) => a.date.localeCompare(b.date) || a.creeLe.localeCompare(b.creeLe));
+}
+
+// ───────────────────────────── Quick entry ─────────────────────────────
+
+export const TAUX_TVA = [19, 13, 7, 0] as const;
+export type TauxTva = (typeof TAUX_TVA)[number];
+
+/** Droit de timbre on invoices (1 TND). */
+export const DROIT_DE_TIMBRE: Millimes = 1000;
+
+/** Default accounts used by quick entries (SCE, 8 digits). */
+export const COMPTES = {
+  achats: '60700000',
+  ventes: '70700000',
+  tvaDeductible: '43662000',
+  tvaCollectee: '43650000',
+  timbreCollecte: '43740000',
+  timbreCharge: '66500000',
+  fournisseurs: '40100000',
+  clients: '41100000',
+};
+
+export interface SaisieRapide {
+  journalType: JournalType;
+  /** Account of the tiers (40100001…) or a generic one. */
+  compteTiers: string;
+  /** Sales or purchase account (60700000, 70700000…). */
+  compteHT: string;
+  ttc: Millimes;
+  taux: TauxTva;
+  /** Adds the 1 TND droit de timbre (included in the TTC amount). */
+  timbre: boolean;
+  /** Bank or cash account for payments (BQ / CAI journals). */
+  contrepartie: string;
+  /** For payments: received from a customer (true) or paid to a supplier (false). */
+  encaissement: boolean;
+  libelle: string;
+}
+
+export interface Ventilation {
+  ht: Millimes;
+  tva: Millimes;
+  timbre: Millimes;
+}
+
+/** TTC → HT, TVA, timbre. HT is rounded to the millime and TVA takes the rest, so the sum is exact. */
+export function ventiler(ttc: Millimes, taux: TauxTva, timbre: boolean): Ventilation {
+  const t = timbre ? DROIT_DE_TIMBRE : 0;
+  const base = Math.max(0, ttc - t);
+  const ht = arrondi((base * 100) / (100 + taux));
+  return { ht, tva: base - ht, timbre: t };
+}
+
+/**
+ * Lines of a quick entry:
+ * - achats: D charge HT, D TVA déductible, D timbre, C fournisseur TTC;
+ * - ventes: D client TTC, C produit HT, C TVA collectée, C timbre;
+ * - banque / caisse: D banque, C client (encaissement) or D fournisseur, C banque.
+ */
+export function genererLignes(s: SaisieRapide): LigneEcriture[] {
+  const lib = s.libelle.trim();
+  const line = (compte: string, debit: Millimes, credit: Millimes): LigneEcriture => ({ compte, libelle: lib, debit, credit });
+  if (s.ttc <= 0) return [];
+  if (s.journalType === 'banque' || s.journalType === 'caisse') {
+    return s.encaissement
+      ? [line(s.contrepartie, s.ttc, 0), line(s.compteTiers, 0, s.ttc)]
+      : [line(s.compteTiers, s.ttc, 0), line(s.contrepartie, 0, s.ttc)];
+  }
+  const v = ventiler(s.ttc, s.taux, s.timbre);
+  if (s.journalType === 'ventes') {
+    return [
+      line(s.compteTiers, s.ttc, 0),
+      line(s.compteHT, 0, v.ht),
+      ...(v.tva ? [line(COMPTES.tvaCollectee, 0, v.tva)] : []),
+      ...(v.timbre ? [line(COMPTES.timbreCollecte, 0, v.timbre)] : []),
+    ];
+  }
+  return [
+    line(s.compteHT, v.ht, 0),
+    ...(v.tva ? [line(COMPTES.tvaDeductible, v.tva, 0)] : []),
+    ...(v.timbre ? [line(COMPTES.timbreCharge, v.timbre, 0)] : []),
+    line(s.compteTiers, 0, s.ttc),
+  ];
+}
+
+/** Quick entry exists for these journals; OD and AN use the line grid only. */
+export function saisieRapideDisponible(type: JournalType): boolean {
+  return type === 'achats' || type === 'ventes' || type === 'banque' || type === 'caisse';
+}
+
+// ───────────────────────────── Balances and search ─────────────────────────────
+
+export interface Solde {
+  debit: Millimes;
+  credit: Millimes;
+}
+
+/** Debit and credit totals per account. */
+export function soldesParCompte(ecritures: Ecriture[]): Map<string, Solde> {
+  const out = new Map<string, Solde>();
+  for (const e of ecritures) {
+    for (const l of e.lignes) {
+      const s = out.get(l.compte) ?? { debit: 0, credit: 0 };
+      s.debit += l.debit;
+      s.credit += l.credit;
+      out.set(l.compte, s);
+    }
+  }
+  return out;
+}
+
+/** Sum of (debit − credit) of every account starting with one of the prefixes. */
+export function soldeDesComptes(soldes: Map<string, Solde>, prefixes: string[]): Millimes {
+  let total = 0;
+  for (const [compte, s] of soldes) {
+    if (prefixes.some((p) => compte.startsWith(p))) total += s.debit - s.credit;
+  }
+  return total;
+}
+
+function normalize(text: string): string {
+  return text
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .toLowerCase();
+}
+
+/** Search in number, piece, labels, accounts and amounts (« 1191 », « 1 191,000 »). */
+export function matchesEcriture(e: Ecriture, query: string): boolean {
+  const q = normalize(query.trim());
+  if (!q) return true;
+  const digits = q.replace(/[\s., ]/g, '');
+  const haystack = normalize([e.numero, e.piece, e.libelle, e.journal, ...e.lignes.flatMap((l) => [l.compte, l.libelle])].join(' '));
+  if (haystack.includes(q)) return true;
+  if (/^\d+$/.test(digits)) {
+    return e.lignes.some((l) => {
+      const amount = l.debit || l.credit;
+      const asText = String(amount / 1000).replace('.', '');
+      return String(amount).startsWith(digits) || asText.startsWith(digits) || String(Math.floor(amount / 1000)) === digits;
+    });
+  }
+  return false;
+}
+
+export function sortEcritures(ecritures: Ecriture[]): Ecriture[] {
+  return [...ecritures].sort(
+    (a, b) => a.date.localeCompare(b.date) || a.journal.localeCompare(b.journal) || a.creeLe.localeCompare(b.creeLe),
+  );
+}
+
+/** Accounts used by at least one entry (cannot be deleted). */
+export function comptesUtilises(ecritures: Ecriture[]): Set<string> {
+  return new Set(ecritures.flatMap((e) => e.lignes.map((l) => l.compte)));
+}
+
+// ───────────────────────────── CSV export ─────────────────────────────
+
+function csvCell(value: string): string {
+  return /[";\r\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
+}
+
+function csvMontant(value: Millimes): string {
+  return value === 0 ? '' : (value / 1000).toFixed(3).replace('.', ',');
+}
+
+/** One row per line, semicolon-separated + UTF-8 BOM (opens in French Excel). */
+export function ecrituresToCsv(ecritures: Ecriture[]): string {
+  const rows = [['Journal', 'N°', 'Date', 'Pièce', 'Compte', 'Libellé', 'Débit', 'Crédit', 'Statut']];
+  for (const e of sortEcritures(ecritures)) {
+    const [y, m, d] = e.date.split('-');
+    for (const l of e.lignes) {
+      rows.push([
+        e.journal,
+        e.numero,
+        `${d}/${m}/${y}`,
+        e.piece,
+        l.compte,
+        l.libelle || e.libelle,
+        csvMontant(l.debit),
+        csvMontant(l.credit),
+        e.statut === 'validee' ? 'Validée' : 'Brouillard',
+      ]);
+    }
+  }
+  return '﻿' + rows.map((r) => r.map(csvCell).join(';')).join('\r\n');
+}
