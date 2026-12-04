@@ -9,6 +9,7 @@
  */
 import { MOUVEMENT_LENGTH, type Account } from '@/features/plan-comptable/accounts';
 import type { Exercice } from '@/features/societes/model';
+import { csvMontant, toCsv } from '@/lib/csv';
 import { arrondi, formatMontant, type Millimes } from '@/lib/money';
 import type { Journal, JournalType } from './journaux';
 
@@ -44,6 +45,8 @@ export type EcritureDraft = Pick<Ecriture, 'journal' | 'date' | 'piece' | 'libel
 export const PIECE_MAX = 40;
 export const LIBELLE_ECRITURE_MAX = 120;
 export const LIGNES_MAX = 200;
+/** An opening balance carries one line per account: it can be much longer. */
+export const LIGNES_MAX_AN = 2000;
 
 export function newEcritureId(): string {
   return `e${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
@@ -188,8 +191,9 @@ export function validateEcriture(draft: EcritureDraft, ctx: ValidationContext, p
   });
 
   if (lignes.length === 0) errors.global = 'Ajoutez au moins une ligne.';
-  else if (lignes.length > LIGNES_MAX) errors.global = `${LIGNES_MAX} lignes au maximum.`;
-  else if (pourValider) {
+  else if (lignes.length > (journal?.type === 'an' ? LIGNES_MAX_AN : LIGNES_MAX)) {
+    errors.global = `${journal?.type === 'an' ? LIGNES_MAX_AN : LIGNES_MAX} lignes au maximum.`;
+  } else if (pourValider) {
     const t = totaux(lignes);
     if (lignes.length < 2) errors.global = 'Une écriture a au moins deux lignes.';
     else if (t.ecart !== 0) errors.global = `L’écriture n’est pas équilibrée (écart ${formatMontant(Math.abs(t.ecart))}).`;
@@ -392,14 +396,6 @@ export function comptesUtilises(ecritures: Ecriture[]): Set<string> {
 
 // ───────────────────────────── CSV export ─────────────────────────────
 
-function csvCell(value: string): string {
-  return /[";\r\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
-}
-
-function csvMontant(value: Millimes): string {
-  return value === 0 ? '' : (value / 1000).toFixed(3).replace('.', ',');
-}
-
 /** One row per line, semicolon-separated + UTF-8 BOM (opens in French Excel). */
 export function ecrituresToCsv(ecritures: Ecriture[]): string {
   const rows = [['Journal', 'N°', 'Date', 'Pièce', 'Compte', 'Libellé', 'Débit', 'Crédit', 'Statut']];
@@ -419,5 +415,5 @@ export function ecrituresToCsv(ecritures: Ecriture[]): string {
       ]);
     }
   }
-  return '﻿' + rows.map((r) => r.map(csvCell).join(';')).join('\r\n');
+  return toCsv(rows);
 }

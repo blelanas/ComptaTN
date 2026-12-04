@@ -215,7 +215,7 @@ function Topbar({ onMenu, onSearch }: { onMenu: () => void; onSearch: () => void
   const role = useRole();
   const navigate = useNavigate();
   return (
-    <header className="sticky top-0 z-30 flex min-h-16 flex-wrap items-center gap-2.5 border-b border-line bg-surface px-4 py-3 md:px-7">
+    <header className="sticky top-0 z-30 flex min-h-16 print:hidden flex-wrap items-center gap-2.5 border-b border-line bg-surface px-4 py-3 md:px-7">
       <button
         className="grid size-10 shrink-0 place-items-center rounded-[10px] text-ink-soft hover:bg-paper"
         onClick={onMenu}

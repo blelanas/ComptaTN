@@ -1,5 +1,5 @@
 import clsx from 'clsx';
-import { BookOpen, Lock, Pencil, Plus, SquarePen, Trash2, Unlock } from 'lucide-react';
+import { BookOpen, LayoutList, Lock, Pencil, Plus, SquarePen, Trash2, Unlock } from 'lucide-react';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { Badge, ConfirmDialog, Modal, PageHeader, useToast } from '@/components/ui';
@@ -80,9 +80,14 @@ function JournauxView() {
         title="Journaux"
         description={`Chaque écriture est passée dans un journal. Exercice ${exercice.annee}.`}
         actions={
-          <button className="btn btn-primary" onClick={() => setModal({ mode: 'create' })}>
-            <Plus className="size-4" /> Nouveau journal
-          </button>
+          <>
+            <Link to="/app/comptabilite/centralisateur" className="btn btn-secondary">
+              <LayoutList className="size-4" /> Journal centralisateur
+            </Link>
+            <button className="btn btn-primary" onClick={() => setModal({ mode: 'create' })}>
+              <Plus className="size-4" /> Nouveau journal
+            </button>
+          </>
         }
       />
 
