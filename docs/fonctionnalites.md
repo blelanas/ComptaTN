@@ -77,9 +77,9 @@ Statut : ✅ fait · 🟡 partiel · ⬜ à faire
 
 | ID | Fonctionnalité | Priorité | Statut |
 |----|----------------|----------|--------|
-| CO-01 | Journal auxiliaire et journal centralisateur (totaux par journal et par mois) | MVP | ⬜ |
-| CO-02 | Grand livre filtrable (compte, période), export | MVP | ⬜ |
-| CO-03 | Balance générale et balance auxiliaire (clients, fournisseurs) | MVP | ⬜ |
+| CO-01 | Journal auxiliaire et journal centralisateur (totaux par journal et par mois) | MVP | ✅ |
+| CO-02 | Grand livre filtrable (compte, période), export | MVP | ✅ |
+| CO-03 | Balance générale et balance auxiliaire (clients, fournisseurs) | MVP | ✅ |
 | CO-04 | Lettrage manuel, partiel et automatique | V1 | ⬜ |
 | CO-05 | Échéancier clients / fournisseurs | V1 | ⬜ |
 | CO-06 | Contrôles de révision (comptes à solde anormal, écritures déséquilibrées, trésorerie négative) | V2 | ⬜ |
@@ -138,7 +138,7 @@ Statut : ✅ fait · 🟡 partiel · ⬜ à faire
 
 | ID | Fonctionnalité | Priorité | Statut |
 |----|----------------|----------|--------|
-| CL-01 | Balance d’ouverture (import ou report à nouveau automatique) | MVP | ⬜ |
+| CL-01 | Balance d’ouverture (import ou report à nouveau automatique) | MVP | ✅ |
 | CL-02 | Clôture d’exercice avec verrouillage | V1 | ⬜ |
 | EF-01 | Bilan (modèle SCE) | MVP | ⬜ |
 | EF-02 | État de résultat | MVP | ⬜ |
@@ -181,6 +181,6 @@ Statut : ✅ fait · 🟡 partiel · ⬜ à faire
 1. ✅ **UI-01/02, PC-01→08** : landing, interface, plan comptable
 2. ✅ **SY-01/02, SO-01→04** : backend, authentification, sociétés et exercices
 3. ✅ **JO-01, SA-01/02/04/08, TI-01** : journaux, saisie, tiers
-4. **CO-01→03, CL-01** : journaux, grand livre, balance, balance d’ouverture
+4. ✅ **CO-01→03, CL-01** : journaux, grand livre, balance, balance d’ouverture
 5. **FI-01/02, EF-01/02/06** : fiscalité et états financiers
 6. Banque, factures, immobilisations, cabinet, puis les différenciants V2 (OCR, El Fatoora, TEJ)

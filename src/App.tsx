@@ -12,6 +12,10 @@ import JournauxPage from '@/features/saisie/JournauxPage';
 import SaisiePage from '@/features/saisie/SaisiePage';
 import { ComptaProvider } from '@/features/saisie/store';
 import TiersPage from '@/features/tiers/TiersPage';
+import BalanceOuverturePage from '@/features/consultation/BalanceOuverturePage';
+import BalancePage from '@/features/consultation/BalancePage';
+import CentralisateurPage from '@/features/consultation/CentralisateurPage';
+import GrandLivrePage from '@/features/consultation/GrandLivrePage';
 import OnboardingPage from '@/features/societes/OnboardingPage';
 import SettingsPage from '@/features/societes/SettingsPage';
 import { NAV_ITEMS } from '@/lib/navigation';
@@ -66,6 +70,10 @@ export default function App() {
           <Route path="saisie" element={<SaisiePage />} />
           <Route path="saisie/ecritures" element={<EcrituresPage />} />
           <Route path="tiers" element={<TiersPage />} />
+          <Route path="comptabilite/centralisateur" element={<CentralisateurPage />} />
+          <Route path="comptabilite/grand-livre" element={<GrandLivrePage />} />
+          <Route path="comptabilite/balance" element={<BalancePage />} />
+          <Route path="comptabilite/balance-ouverture" element={<BalanceOuverturePage />} />
           <Route path="parametres" element={<SettingsPage />} />
           {NAV_ITEMS.filter((item) => item.status === 'soon').map((item) => (
             <Route key={item.path} path={item.path.replace(/^\/app\//, '')} element={<ComingSoonPage item={item} />} />

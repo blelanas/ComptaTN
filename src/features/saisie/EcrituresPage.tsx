@@ -5,6 +5,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Badge, PageHeader, useToast } from '@/components/ui';
 import { formatDate } from '@/features/societes/model';
 import { useCompany } from '@/lib/company';
+import { download } from '@/lib/csv';
 import { errorMessage } from '@/lib/errors';
 import { formatMontant, formatMontantOuVide } from '@/lib/money';
 import {
@@ -27,15 +28,6 @@ export default function EcrituresPage() {
       <EcrituresView />
     </ComptaGate>
   );
-}
-
-function download(name: string, content: string) {
-  const url = URL.createObjectURL(new Blob([content], { type: 'text/csv;charset=utf-8' }));
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = name;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 function EcrituresView() {
