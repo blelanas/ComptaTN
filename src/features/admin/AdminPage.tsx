@@ -173,7 +173,7 @@ function AdminConsole() {
                     <th className="border-b border-line bg-paper px-4 py-2.5 text-center">Membres</th>
                     <th className="border-b border-line bg-paper px-4 py-2.5">Créée le</th>
                     <th className="border-b border-line bg-paper px-4 py-2.5 text-right">Écritures</th>
-                    <th className="border-b border-line bg-paper px-4 py-2.5">Dernière activité</th>
+                    <th className="border-b border-line bg-paper px-4 py-2.5">Dernière écriture</th>
                     <th className="border-b border-line bg-paper px-4 py-2.5" />
                   </tr>
                 </thead>

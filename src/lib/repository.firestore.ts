@@ -2,6 +2,7 @@ import {
   arrayRemove,
   arrayUnion,
   collection,
+  deleteDoc,
   deleteField,
   doc,
   FieldPath,
@@ -76,6 +77,12 @@ function toCompany(id: string, data: DocumentData): Company {
   };
 }
 
+/** Months recorded in stats.mois ('2026-01'...). */
+function moisConnus(data: DocumentData): string[] {
+  const list = (data.stats ?? {}).mois;
+  return Array.isArray(list) ? list.filter((m): m is string => typeof m === 'string' && /^\d{4}-\d{2}$/.test(m)) : [];
+}
+
 function isoDate(value: unknown): string | null {
   const ts = value as { toDate?: () => Date } | null | undefined;
   return typeof ts?.toDate === 'function' ? ts.toDate().toISOString() : null;
@@ -100,8 +107,10 @@ export function createFirestoreRepository(db: Firestore, user: RepositoryUser): 
   const me = { nom: user.nom, email: emailKey(user.email) };
 
   /** Entry counter shown to the super admin (who cannot read the entries). */
-  const statsPatch = (delta: number) => ({
+  const statsPatch = (delta: number, mois?: string) => ({
     ...(delta ? { 'stats.ecritures': increment(delta) } : {}),
+    // Months that hold entries: lets the super admin delete them without reading the data.
+    ...(mois ? { 'stats.mois': arrayUnion(mois) } : {}),
     'stats.majLe': serverTimestamp(),
   });
 
@@ -110,8 +119,8 @@ export function createFirestoreRepository(db: Firestore, user: RepositoryUser): 
    * super admin cannot read it, so every possible document name is deleted too
    * (deleting a missing document is allowed and does nothing).
    */
-  const deleteData = async (company: Company) => {
-    const names = new Set(dataDocNames(company));
+  const deleteData = async (company: Company, mois: string[] = []) => {
+    const names = new Set(dataDocNames(company, mois));
     if (company.memberIds.includes(user.uid)) {
       const snap = await getDocs(collection(db, 'companies', company.id, 'data'));
       for (const d of snap.docs) names.add(d.id);
@@ -144,6 +153,7 @@ export function createFirestoreRepository(db: Firestore, user: RepositoryUser): 
         memberIds: [user.uid],
         members: { [user.uid]: { ...me, role: 'proprietaire' } },
         invites: {},
+        stats: { ecritures: 0, mois: [] },
         createdAt: serverTimestamp(),
       };
       await setDoc(ref, data);
@@ -231,7 +241,7 @@ export function createFirestoreRepository(db: Firestore, user: RepositoryUser): 
           tx.set(moisRef(companyId, moved), { ecritures: remove(oldList, ecriture.id), updatedAt: serverTimestamp() });
         }
         tx.set(moisRef(companyId, mois), { ecritures: upsert(before, ecriture), updatedAt: serverTimestamp() });
-        tx.update(companyRef(companyId), statsPatch(existed ? 0 : 1));
+        tx.update(companyRef(companyId), statsPatch(existed ? 0 : 1, mois));
       });
     },
 
@@ -265,17 +275,24 @@ export function createFirestoreRepository(db: Firestore, user: RepositoryUser): 
     },
 
     async resetCompanyData(company) {
-      await deleteData(company);
-      await updateDoc(companyRef(company.id), { stats: { ecritures: 0, majLe: serverTimestamp() } });
+      const snap = await getDoc(companyRef(company.id));
+      await deleteData(company, snap.exists() ? moisConnus(snap.data()) : []);
+      await updateDoc(companyRef(company.id), { stats: { ecritures: 0, mois: [], majLe: serverTimestamp() } });
     },
 
     async deleteCompany(company) {
-      await deleteData(company);
+      // Read the company again: the list on screen may be older (new invitations, exercices...).
+      const snap = await getDoc(companyRef(company.id));
+      if (!snap.exists()) return;
+      const current = toCompany(company.id, snap.data());
+      await deleteData(current, moisConnus(snap.data()));
+      for (const part of chunk(Object.keys(current.invites))) {
+        const batch = writeBatch(db);
+        for (const email of part) batch.delete(invitationRef(current.id, email));
+        await batch.commit();
+      }
       // The company goes last: the rules check it to allow the other deletions.
-      const batch = writeBatch(db);
-      for (const email of Object.keys(company.invites)) batch.delete(invitationRef(company.id, email));
-      batch.delete(companyRef(company.id));
-      await batch.commit();
+      await deleteDoc(companyRef(current.id));
     },
 
     async isSuperAdmin() {

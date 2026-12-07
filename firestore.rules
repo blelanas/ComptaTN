@@ -112,7 +112,9 @@ service cloud.firestore {
 
       allow delete: if signedIn()
         && (resource.data.email == myEmail()
-          // The id starts with the company id: works even if the document is already gone.
+          || isOwner(resource.data.companyId)
+          // The id starts with the company id (an auto-id, never containing '__'):
+          // also works when the document is already gone.
           || isOwner(invitationId.split('__')[0])
           || isSuperAdmin());
     }

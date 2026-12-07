@@ -4,7 +4,7 @@ import type { Company } from '@/features/societes/model';
 export const BATCH_MAX = 500;
 
 export function chunk<T>(list: T[], size = BATCH_MAX): T[][] {
-  if (size < 1) throw new Error('size must be positive');
+  if (!Number.isInteger(size) || size < 1) throw new Error('size must be a positive integer');
   const out: T[][] = [];
   for (let i = 0; i < list.length; i += size) out.push(list.slice(i, i + size));
   return out;
@@ -16,10 +16,15 @@ export const FIXED_DATA_DOCS = ['plan', 'journaux', 'tiers', 'compteurs'] as con
 /**
  * Every data document a company may hold, without reading the collection
  * (the super admin may delete company data but never read it): the fixed
- * documents and one `ecritures-YYYY-MM` per month, from the year before the
- * first exercice to the year after the last one.
+ * documents, the months recorded in the company's stats (`mois`), and one
+ * `ecritures-YYYY-MM` per month from the year before the first exercice to the
+ * year after the last one (companies created before the months were recorded).
  */
-export function dataDocNames(company: Pick<Company, 'exercices'>, thisYear = new Date().getFullYear()): string[] {
+export function dataDocNames(
+  company: Pick<Company, 'exercices'>,
+  mois: string[] = [],
+  thisYear = new Date().getFullYear(),
+): string[] {
   const years = company.exercices.flatMap((e) => [Number(e.debut.slice(0, 4)), Number(e.fin.slice(0, 4))]).filter(Number.isFinite);
   const from = (years.length ? Math.min(...years) : thisYear) - 1;
   const to = (years.length ? Math.max(...years) : thisYear) + 1;
@@ -27,5 +32,6 @@ export function dataDocNames(company: Pick<Company, 'exercices'>, thisYear = new
   for (let y = from; y <= to; y++) {
     for (let m = 1; m <= 12; m++) names.push(`ecritures-${y}-${String(m).padStart(2, '0')}`);
   }
-  return names;
+  for (const m of mois) if (/^\d{4}-\d{2}$/.test(m)) names.push(`ecritures-${m}`);
+  return [...new Set(names)];
 }

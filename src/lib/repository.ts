@@ -70,7 +70,7 @@ export interface AdminCompany extends Company {
   createdAt: string | null;
   /** Number of entries, null when not counted yet (companies older than the counter). */
   ecritures: number | null;
-  /** Last entry saved or deleted (ISO date-time). */
+  /** Last entry saved or deleted (ISO date-time): accounting activity only. */
   majLe: string | null;
 }
 

@@ -4,10 +4,10 @@ import { Spinner } from '@/components/FullPageLoader';
 import { Modal } from '@/components/ui';
 import { errorMessage } from '@/lib/errors';
 
-/** Same text, ignoring case, accents and extra spaces. */
-export function sameName(a: string, b: string): boolean {
-  const n = (s: string) => s.normalize('NFD').replace(/\p{Diacritic}/gu, '').replace(/\s+/g, ' ').trim().toLowerCase();
-  return n(a) !== '' && n(a) === n(b);
+/** The exact name (only spaces before and after are ignored). */
+export function sameName(typed: string, name: string): boolean {
+  const t = typed.trim();
+  return t !== '' && t === name.trim();
 }
 
 /**
@@ -73,7 +73,11 @@ export function DangerConfirm({
           </span>
           <input className="input" value={typed} onChange={(e) => setTyped(e.target.value)} autoFocus autoComplete="off" />
         </label>
-        {error && <p className="text-sm font-medium text-danger-600">{error}</p>}
+        {error && (
+          <p role="alert" className="text-sm font-medium text-danger-600">
+            {error}
+          </p>
+        )}
         <div className="flex justify-end gap-2">
           <button type="button" className="btn btn-secondary" onClick={close} disabled={busy}>
             Annuler
