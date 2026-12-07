@@ -42,12 +42,36 @@ export interface Repository {
    */
   validerEcritures(companyId: string, annee: number, ecritures: Ecriture[], par: string): Promise<Ecriture[]>;
 
+  /**
+   * Deletes journals, tiers, entries, counters and the chart of accounts: the
+   * company starts again with the SCE reference chart and the default journals.
+   * The company itself, its exercices and its members are kept.
+   */
+  resetCompanyData(company: Company): Promise<void>;
+  /** Deletes the company, all its data and its pending invitations. */
+  deleteCompany(company: Company): Promise<void>;
+
+  /** True when the signed-in user is a platform administrator (config/superAdmins). */
+  isSuperAdmin(): Promise<boolean>;
+  /** Every company on the platform, with a summary only (super admin). */
+  listAllCompanies(): Promise<AdminCompany[]>;
+
   invite(company: Company, email: string): Promise<void>;
   cancelInvite(company: Company, email: string): Promise<void>;
   removeMember(company: Company, uid: string): Promise<void>;
   listMyInvitations(): Promise<Invitation[]>;
   acceptInvitation(invitation: Invitation): Promise<void>;
   declineInvitation(invitation: Invitation): Promise<void>;
+}
+
+/** What the super admin sees of a company: never its accounting data. */
+export interface AdminCompany extends Company {
+  /** ISO date-time, null for companies created before it was recorded. */
+  createdAt: string | null;
+  /** Number of entries, null when not counted yet (companies older than the counter). */
+  ecritures: number | null;
+  /** Last entry saved or deleted (ISO date-time). */
+  majLe: string | null;
 }
 
 export class EcritureVerrouilleeError extends Error {

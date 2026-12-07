@@ -30,6 +30,15 @@ service cloud.firestore {
         && exists(/databases/$(database)/documents/invitations/$(companyId + '__' + myEmail()));
     }
 
+    // Platform administrators: config/superAdmins { uids: [...] }, created by hand
+    // in the Firebase console (no e-mail in this public file). They see the list of
+    // companies and can delete one, but never read its accounting data.
+    function isSuperAdmin() {
+      return signedIn()
+        && exists(/databases/$(database)/documents/config/superAdmins)
+        && request.auth.uid in get(/databases/$(database)/documents/config/superAdmins).data.uids;
+    }
+
     function changed() {
       return request.resource.data.diff(resource.data).affectedKeys();
     }
@@ -44,7 +53,7 @@ service cloud.firestore {
     }
 
     match /companies/{companyId} {
-      allow read: if signedIn() && request.auth.uid in resource.data.memberIds;
+      allow read: if signedIn() && (request.auth.uid in resource.data.memberIds || isSuperAdmin());
 
       // The creator becomes the only member and the owner.
       allow create: if signedIn()
@@ -56,7 +65,8 @@ service cloud.firestore {
         && request.resource.data.invites.size() == 0;
 
       allow update: if signedIn() && validInfo(request.resource.data) && (
-        // Members edit the company information and exercices, not who has access.
+        // Members edit the company information, exercices and entry counter (stats),
+        // not who has access.
         (request.auth.uid in resource.data.memberIds
           && !changed().hasAny(['ownerId', 'memberIds', 'members', 'invites']))
 
@@ -80,11 +90,13 @@ service cloud.firestore {
           && request.resource.data.get('invites', {}).diff(resource.data.get('invites', {})).affectedKeys().hasOnly([myEmail()]))
       );
 
-      allow delete: if signedIn() && resource.data.ownerId == request.auth.uid;
+      allow delete: if signedIn() && (resource.data.ownerId == request.auth.uid || isSuperAdmin());
 
-      // Company data (chart of accounts…): members only.
+      // Company data (chart of accounts…): members only. The super admin may
+      // delete it (to remove a company) but not read it.
       match /data/{docId} {
         allow read, write: if isMember(companyId);
+        allow delete: if isSuperAdmin();
       }
     }
 
@@ -99,7 +111,15 @@ service cloud.firestore {
         && request.resource.data.invitedBy == request.auth.uid;
 
       allow delete: if signedIn()
-        && (resource.data.email == myEmail() || isOwner(resource.data.companyId));
+        && (resource.data.email == myEmail()
+          // The id starts with the company id: works even if the document is already gone.
+          || isOwner(invitationId.split('__')[0])
+          || isSuperAdmin());
+    }
+
+    // Read by the app to show the admin console; never written from the app.
+    match /config/superAdmins {
+      allow read: if isSuperAdmin();
     }
   }
 }

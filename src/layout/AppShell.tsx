@@ -1,5 +1,5 @@
 import clsx from 'clsx';
-import { ArrowLeft, CalendarDays, ChevronDown, LogOut, Menu, Search, X } from 'lucide-react';
+import { ArrowLeft, CalendarDays, ChevronDown, LogOut, Menu, Search, ShieldCheck, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { Logo } from '@/components/Logo';
@@ -212,6 +212,7 @@ function ExerciceSelect() {
 
 function Topbar({ onMenu, onSearch }: { onMenu: () => void; onSearch: () => void }) {
   const { user } = useCurrentUser();
+  const { isSuperAdmin } = useCompany();
   const role = useRole();
   const navigate = useNavigate();
   return (
@@ -242,6 +243,16 @@ function Topbar({ onMenu, onSearch }: { onMenu: () => void; onSearch: () => void
           <span className="hidden flex-1 truncate text-left xl:block">Rechercher…</span>
           <span className="kbd hidden xl:inline-flex">Ctrl K</span>
         </button>
+        {isSuperAdmin && (
+          <Link
+            to="/admin"
+            className="grid size-10 place-items-center rounded-[10px] text-gold-700 hover:bg-paper dark:text-gold-500"
+            title="Administration de la plateforme"
+            aria-label="Administration"
+          >
+            <ShieldCheck className="size-5" />
+          </Link>
+        )}
         <ThemeToggle />
         <Link to="/app/parametres" className="flex items-center gap-2.5 rounded-full py-1 pl-1 pr-3 hover:bg-paper" title="Paramètres">
           <span className="grid size-10 place-items-center rounded-full bg-brand-900 text-[13px] font-extrabold text-white shadow-[0_0_0_2px_var(--color-surface),0_0_0_4px_var(--color-gold-500)]">

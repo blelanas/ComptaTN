@@ -26,6 +26,10 @@ interface CompaniesContextValue {
   exercice: Exercice | null;
   invitations: Invitation[];
   isOwner: boolean;
+  /** Platform administrator (sees the /admin console). */
+  isSuperAdmin: boolean;
+  /** Bumped when the company's data is replaced (reset): the data providers load it again. */
+  dataVersion: number;
   switchCompany: (id: string) => void;
   setExercice: (annee: number) => void;
   createCompany: (info: CompanyInfo, exercice: Exercice) => Promise<Company>;
@@ -33,6 +37,10 @@ interface CompaniesContextValue {
   invite: (email: string) => Promise<void>;
   cancelInvite: (email: string) => Promise<void>;
   removeMember: (uid: string) => Promise<void>;
+  /** Owner: erases the selected company's accounting data (keeps the company). */
+  resetCompanyData: () => Promise<void>;
+  /** Owner: deletes the selected company and everything in it. */
+  deleteCompany: () => Promise<void>;
   acceptInvitation: (invitation: Invitation) => Promise<void>;
   declineInvitation: (invitation: Invitation) => Promise<void>;
   reload: () => Promise<void>;
@@ -69,6 +77,19 @@ export function CompanyProvider({ children, onboarding }: { children: ReactNode;
   const [invitations, setInvitations] = useState<Invitation[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(() => readPref(companyPrefKey(user.uid)));
   const [exerciceByCompany, setExerciceByCompany] = useState<Record<string, number>>({});
+  const [isSuperAdmin, setIsSuperAdmin] = useState(false);
+  const [dataVersion, setDataVersion] = useState(0);
+
+  useEffect(() => {
+    let cancelled = false;
+    repo
+      .isSuperAdmin()
+      .then((yes) => !cancelled && setIsSuperAdmin(yes))
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [repo]);
 
   const reload = useCallback(async () => {
     setLoad({ status: 'loading' });
@@ -109,6 +130,8 @@ export function CompanyProvider({ children, onboarding }: { children: ReactNode;
       exercice,
       invitations,
       isOwner: !!company && company.ownerId === user.uid,
+      isSuperAdmin,
+      dataVersion,
       reload,
 
       switchCompany: (id) => {
@@ -169,6 +192,22 @@ export function CompanyProvider({ children, onboarding }: { children: ReactNode;
         });
       },
 
+      resetCompanyData: async () => {
+        await repo.resetCompanyData(need());
+        setDataVersion((v) => v + 1);
+      },
+
+      deleteCompany: async () => {
+        const c = need();
+        await repo.deleteCompany(c);
+        const rest = companies.filter((x) => x.id !== c.id);
+        setCompanies(rest);
+        if (rest[0]) {
+          setSelectedId(rest[0].id);
+          writePref(companyPrefKey(user.uid), rest[0].id);
+        }
+      },
+
       acceptInvitation: async (invitation) => {
         await repo.acceptInvitation(invitation);
         setSelectedId(invitation.companyId);
@@ -181,7 +220,7 @@ export function CompanyProvider({ children, onboarding }: { children: ReactNode;
         setInvitations((list) => list.filter((i) => i.id !== invitation.id));
       },
     };
-  }, [companies, company, exercice, invitations, user, repo, reload, patchCompany]);
+  }, [companies, company, exercice, invitations, isSuperAdmin, dataVersion, user, repo, reload, patchCompany]);
 
   if (load.status === 'loading' && companies.length === 0) return <FullPageLoader label="Chargement de vos sociétés…" />;
 

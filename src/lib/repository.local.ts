@@ -4,7 +4,7 @@ import type { Journal } from '@/features/saisie/journaux';
 import { fromStored, remove, upsert, valider, type Compteurs } from '@/features/saisie/stockage';
 import type { Tiers } from '@/features/tiers/model';
 import { companyCode, exerciceCalendaire, type Company } from '@/features/societes/model';
-import { DemoLimitError, type Repository } from './repository';
+import { DemoLimitError, type AdminCompany, type Repository } from './repository';
 
 /** Demo mode: data stays in this browser (localStorage). */
 
@@ -57,9 +57,34 @@ function get<T>(key: string): T | null {
   return read<T>(key) ?? ((memory.get(key) as T | undefined) ?? null);
 }
 
+/** Every stored key of a company: chart, journals, tiers, counters, entries. */
+function companyKeys(companyId: string): string[] {
+  const suffix = `.v1.${companyId}`;
+  const keys = new Set([...memory.keys()].filter((k) => k.startsWith('raqib.') && k.endsWith(suffix)));
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith('raqib.') && k.endsWith(suffix)) keys.add(k);
+    }
+  } catch {
+    // Storage unavailable: only the in-memory copy exists.
+  }
+  return [...keys];
+}
+
+function removeKey(key: string) {
+  memory.delete(key);
+  try {
+    localStorage.removeItem(key);
+  } catch {
+    // Storage unavailable.
+  }
+}
+
 function companies(): Company[] {
   const list = get<Company[]>(COMPANIES_KEY);
-  if (Array.isArray(list) && list.length > 0) return list;
+  // An empty list is kept: the user deleted every company.
+  if (Array.isArray(list)) return list;
   const seeded = [demoCompany()];
   write(COMPANIES_KEY, seeded);
   return seeded;
@@ -77,7 +102,7 @@ export function createLocalRepository(): Repository {
       const company: Company = {
         ...demoCompany(),
         ...info,
-        id: `demo-${Date.now().toString(36)}`,
+        id: `demo-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
         code: companyCode(info.raisonSociale),
         exercices: [exercice],
       };
@@ -150,6 +175,33 @@ export function createLocalRepository(): Repository {
       write(dataKey(companyId, 'compteurs'), compteurs);
       for (const [m, list] of byMonth) write(moisKey(companyId, m), list);
       return validated;
+    },
+
+    async resetCompanyData(company) {
+      for (const k of companyKeys(company.id)) removeKey(k);
+    },
+
+    async deleteCompany(company) {
+      for (const k of companyKeys(company.id)) removeKey(k);
+      removeKey(`raqib.exercice.${company.id}`);
+      write(COMPANIES_KEY, companies().filter((c) => c.id !== company.id));
+    },
+
+    // Local mode only runs in development, on the developer's own data.
+    async isSuperAdmin() {
+      return true;
+    },
+
+    async listAllCompanies() {
+      return companies().map<AdminCompany>((c) => {
+        const months = companyKeys(c.id).filter((k) => k.startsWith('raqib.ecritures-'));
+        return {
+          ...c,
+          createdAt: null,
+          ecritures: months.reduce((n, k) => n + fromStored(get(k)).length, 0),
+          majLe: null,
+        };
+      });
     },
 
     async invite() {

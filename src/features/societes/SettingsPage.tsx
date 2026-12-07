@@ -1,5 +1,5 @@
 import clsx from 'clsx';
-import { CalendarPlus, Copy, Lock, Mail, Pencil, Trash2, UserPlus } from 'lucide-react';
+import { CalendarPlus, Copy, Eraser, Lock, Mail, Pencil, Trash2, UserPlus } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Spinner } from '@/components/FullPageLoader';
@@ -8,6 +8,7 @@ import { useCompany } from '@/lib/company';
 import { errorMessage } from '@/lib/errors';
 import { useCurrentUser } from '@/lib/session';
 import { CompanyFields, ExerciceFields } from './CompanyForm';
+import { DangerConfirm } from './DangerConfirm';
 import {
   cleanCompanyInfo,
   formatDate,
@@ -53,7 +54,12 @@ export default function SettingsPage() {
           </button>
         ))}
       </div>
-      {tab === 'societe' && <CompanyTab key={company.id} />}
+      {tab === 'societe' && (
+        <>
+          <CompanyTab key={company.id} />
+          <DangerZone />
+        </>
+      )}
       {tab === 'exercices' && <ExercicesTab />}
       {tab === 'utilisateurs' && <UsersTab />}
     </div>
@@ -112,6 +118,81 @@ function CompanyTab() {
         </div>
       </div>
     </form>
+  );
+}
+
+// ───────────────────────────── Zone dangereuse ─────────────────────────────
+
+function DangerZone() {
+  const { company, companies, isOwner, resetCompanyData, deleteCompany } = useCompany();
+  const toast = useToast();
+  const [dialog, setDialog] = useState<'vider' | 'supprimer' | null>(null);
+  if (!isOwner) return null;
+  const autres = companies.length - 1;
+
+  return (
+    <section className="card mt-6 max-w-3xl border-danger-600/30 p-6">
+      <h2 className="font-bold text-danger-600">Zone dangereuse</h2>
+      <p className="mt-1 text-sm text-muted">Réservé au propriétaire. Ces actions sont définitives.</p>
+      <div className="mt-4 divide-y divide-line rounded-xl border border-line">
+        <div className="flex flex-wrap items-center justify-between gap-3 p-4">
+          <div className="max-w-md">
+            <p className="font-semibold">Vider les données</p>
+            <p className="text-sm text-muted">
+              Supprime les écritures, journaux, tiers et le plan comptable. La société, ses exercices et ses utilisateurs sont conservés.
+            </p>
+          </div>
+          <button className="btn btn-secondary text-danger-600" onClick={() => setDialog('vider')}>
+            <Eraser className="size-4" /> Vider les données
+          </button>
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-3 p-4">
+          <div className="max-w-md">
+            <p className="font-semibold">Supprimer la société</p>
+            <p className="text-sm text-muted">Supprime la société, toutes ses données et les invitations en attente.</p>
+          </div>
+          <button className="btn btn-danger" onClick={() => setDialog('supprimer')}>
+            <Trash2 className="size-4" /> Supprimer la société
+          </button>
+        </div>
+      </div>
+
+      <DangerConfirm
+        open={dialog === 'vider'}
+        onClose={() => setDialog(null)}
+        title="Vider les données ?"
+        name={company.raisonSociale}
+        confirmLabel="Vider les données"
+        message={
+          <>
+            Toutes les écritures (validées comprises), les journaux, les tiers et le plan comptable de <strong>{company.raisonSociale}</strong>{' '}
+            seront supprimés. Le plan comptable SCE et les journaux par défaut seront remis en place.
+          </>
+        }
+        onConfirm={async () => {
+          await resetCompanyData();
+          toast('Données supprimées. La société repart à zéro.');
+        }}
+      />
+      <DangerConfirm
+        open={dialog === 'supprimer'}
+        onClose={() => setDialog(null)}
+        title="Supprimer la société ?"
+        name={company.raisonSociale}
+        confirmLabel="Supprimer définitivement"
+        message={
+          <>
+            <strong>{company.raisonSociale}</strong> et toutes ses données seront supprimées pour tous ses utilisateurs.
+            {autres > 0 ? ' Vous serez redirigé vers une autre de vos sociétés.' : ' Vous pourrez ensuite créer une nouvelle société.'}
+          </>
+        }
+        onConfirm={async () => {
+          const nom = company.raisonSociale;
+          await deleteCompany();
+          toast(`${nom} a été supprimée.`);
+        }}
+      />
+    </section>
   );
 }
 
