@@ -16,6 +16,7 @@ import BalanceOuverturePage from '@/features/consultation/BalanceOuverturePage';
 import BalancePage from '@/features/consultation/BalancePage';
 import CentralisateurPage from '@/features/consultation/CentralisateurPage';
 import GrandLivrePage from '@/features/consultation/GrandLivrePage';
+import AdminPage from '@/features/admin/AdminPage';
 import OnboardingPage from '@/features/societes/OnboardingPage';
 import SettingsPage from '@/features/societes/SettingsPage';
 import { NAV_ITEMS } from '@/lib/navigation';
@@ -50,6 +51,14 @@ export default function App() {
         <Route path="/inscription" element={<AuthPage mode="inscription" />} />
         <Route path="/mot-de-passe-oublie" element={<AuthPage mode="reset" />} />
         <Route path="/demo" element={<StartDemo />} />
+        <Route
+          path="/admin"
+          element={
+            <RequireSession>
+              <AdminPage />
+            </RequireSession>
+          }
+        />
         <Route
           path="/app"
           element={

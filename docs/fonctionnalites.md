@@ -41,6 +41,8 @@ Statut : ✅ fait · 🟡 partiel · ⬜ à faire
 | SO-05 | Rôles : propriétaire, chef comptable, comptable, assistant, auditeur (lecture seule) | V1 | ⬜ |
 | SO-06 | Journal d’audit immuable (qui a fait quoi, quand) | V1 | ⬜ |
 | SO-07 | Abonnements (formules, essai gratuit, limites par formule) | V1 | ⬜ |
+| SO-08 | Vider les données ou supprimer une société (propriétaire, confirmation par le nom) | MVP | ✅ |
+| AD-01 | Console super administrateur (/admin) : liste des sociétés avec résumé (membres, nombre d’écritures, date de la dernière écriture), suppression d’une société, lien de réinitialisation du mot de passe ; les écritures restent privées | MVP | ✅ (désactiver ou supprimer un compte : console Firebase) |
 
 ## 2. Plan comptable
 

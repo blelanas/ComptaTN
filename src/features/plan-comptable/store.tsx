@@ -44,7 +44,7 @@ const PlanComptableContext = createContext<PlanComptableContextValue | null>(nul
 const SAVE_DELAY_MS = 600;
 
 export function PlanComptableProvider({ children }: { children: ReactNode }) {
-  const { company } = useCompany();
+  const { dataVersion, company } = useCompany();
   const { repo } = useCurrentUser();
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [status, setStatus] = useState<LoadStatus>('loading');
@@ -108,7 +108,7 @@ export function PlanComptableProvider({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [company.id, repo, flush, reloadKey]);
+  }, [company.id, repo, flush, reloadKey, dataVersion]);
 
   // Save right away when leaving, and warn if a save is still running.
   useEffect(() => {

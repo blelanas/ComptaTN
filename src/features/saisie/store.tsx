@@ -66,7 +66,7 @@ const ComptaContext = createContext<ComptaContextValue | null>(null);
 const SAVE_DELAY_MS = 600;
 
 export function ComptaProvider({ children }: { children: ReactNode }) {
-  const { company, exercice } = useCompany();
+  const { dataVersion, company, exercice } = useCompany();
   const { repo, user } = useCurrentUser();
   const plan = usePlanComptable();
 
@@ -148,7 +148,7 @@ export function ComptaProvider({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [company.id, moisKey, repo, flush, reloadKey]);
+  }, [company.id, moisKey, repo, flush, reloadKey, dataVersion]);
 
   useEffect(() => {
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
