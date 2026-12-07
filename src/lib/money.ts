@@ -47,7 +47,8 @@ const formatter = new Intl.NumberFormat('fr-FR', { minimumFractionDigits: 3, max
 /** 1191000 → « 1 191,000 » (always 3 decimals, French grouping). */
 export function formatMontant(value: Millimes): string {
   // Intl uses narrow no-break spaces; plain no-break spaces copy better into Excel.
-  return formatter.format(value / MILLIMES_PER_DINAR).replace(/ /g, ' ');
+  // `|| 0` turns -0 (e.g. revenue computed as -0) into 0: never show « -0,000 ».
+  return formatter.format(value / MILLIMES_PER_DINAR || 0).replace(/ /g, ' ');
 }
 
 /** Empty for 0: keeps debit / credit columns readable. */

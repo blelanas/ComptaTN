@@ -75,6 +75,7 @@ describe('montants (millimes)', () => {
 
   it('formats with 3 decimals and gives back an editable value', () => {
     expect(formatMontant(1_191_000).replace(/\s/g, ' ')).toBe('1 191,000');
+    expect(formatMontant(-0)).toBe('0,000');
     expect(montantInput(1_191_500)).toBe('1191,5');
     expect(montantInput(0)).toBe('');
     expect(parseMontant(montantInput(123_456_789))).toBe(123_456_789);
