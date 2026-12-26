@@ -1,9 +1,10 @@
 import clsx from 'clsx';
-import { CheckCircle2, ChevronRight, Download, FileSearch, Pencil, Plus, Search } from 'lucide-react';
+import { CheckCircle2, ChevronRight, FileSearch, Pencil, Plus, Search } from 'lucide-react';
 import { Fragment, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { Badge, PageHeader, useToast } from '@/components/ui';
+import { Badge, ConfirmDialog, PageHeader, useToast } from '@/components/ui';
 import { formatDate } from '@/features/societes/model';
+import { usePageActions } from '@/layout/actions';
 import { useCompany } from '@/lib/company';
 import { download } from '@/lib/csv';
 import { errorMessage } from '@/lib/errors';
@@ -31,7 +32,7 @@ export default function EcrituresPage() {
 }
 
 function EcrituresView() {
-  const { ecritures, journaux, validerEcritures } = useCompta();
+  const { ecritures, journaux, validerEcritures, deleteEcriture } = useCompta();
   const { exercice, company } = useCompany();
   const label = useAccountLabel();
   const toast = useToast();
@@ -44,6 +45,9 @@ function EcrituresView() {
   const [open, setOpen] = useState<Set<string>>(new Set());
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
+  /** Line chosen for Ouvrir / Supprimer (the checkboxes are for the validation). */
+  const [ligne, setLigne] = useState<string | null>(null);
+  const [toDelete, setToDelete] = useState<Ecriture | null>(null);
   const allMois = useMemo(() => moisDeExercice(exercice), [exercice]);
   const journalByCode = useMemo(() => new Map(journaux.map((j) => [j.code, j])), [journaux]);
 
@@ -105,25 +109,35 @@ function EcrituresView() {
     }
   };
 
+  const ouvrir = (e: Ecriture) => navigate(`/app/saisie?journal=${e.journal}&mois=${moisDe(e.date)}&id=${e.id}`);
+  const courante = list.find((e) => e.id === ligne);
+  usePageActions({
+    ouvrir: courante && { run: () => ouvrir(courante), titre: `Ouvrir « ${courante.libelle || 'Sans libellé'} »` },
+    supprimer: courante && {
+      run: () => setToDelete(courante),
+      inactif: courante.statut === 'validee',
+      titre: courante.statut === 'validee' ? 'Une écriture validée ne se supprime pas' : 'Supprimer ce brouillard',
+    },
+    exporter: list.length > 0 && {
+      run: () => download(`ecritures-${company.code}-${exercice.annee}.csv`, ecrituresToCsv(list)),
+      titre: 'Exporter les écritures affichées pour Excel',
+    },
+  });
+
+  const supprimer = async (e: Ecriture) => {
+    try {
+      await deleteEcriture(e);
+      toast('Brouillard supprimé');
+    } catch (err) {
+      toast(errorMessage(err), 'danger');
+    }
+  };
+
   return (
     <>
       <PageHeader
         title="Liste des écritures"
         description={`Exercice ${exercice.annee} · ${ecritures.length} écriture${ecritures.length > 1 ? 's' : ''}`}
-        actions={
-          <>
-            <button
-              className="btn btn-secondary"
-              disabled={list.length === 0}
-              onClick={() => download(`ecritures-${company.code}-${exercice.annee}.csv`, ecrituresToCsv(list))}
-            >
-              <Download className="size-4" /> Exporter (Excel)
-            </button>
-            <Link to="/app/saisie" className="btn btn-primary">
-              <Plus className="size-4" /> Nouvelle écriture
-            </Link>
-          </>
-        }
       />
 
       {(brouillards > 0 || desequilibrees > 0) && (
@@ -145,7 +159,7 @@ function EcrituresView() {
       )}
 
       <div className="card overflow-hidden">
-        <div className="grid gap-3 border-b border-line p-4 md:grid-cols-[1fr_10rem_11rem_10rem]">
+        <div className="grid gap-3 border-b border-line p-4 print:hidden md:grid-cols-[1fr_10rem_11rem_10rem]">
           <label className="relative">
             <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-faint" />
             <input
@@ -204,8 +218,8 @@ function EcrituresView() {
           <div className="overflow-x-auto">
             <table className="w-full min-w-[860px] text-sm">
               <thead>
-                <tr className="text-left text-[11.5px] font-bold uppercase tracking-[0.06em] text-muted">
-                  <th className="w-10 border-b border-line bg-paper py-2.5 pl-4">
+                <tr className="text-left text-[13px] font-semibold text-brand-800">
+                  <th className="w-10 border-b border-line bg-brand-100 py-2.5 pl-4">
                     <input
                       type="checkbox"
                       className="size-4 accent-[var(--color-brand-600)]"
@@ -215,14 +229,14 @@ function EcrituresView() {
                       onChange={(e) => setSelected(e.target.checked ? new Set(selectable.map((x) => x.id)) : new Set())}
                     />
                   </th>
-                  <th className="border-b border-line bg-paper px-3 py-2.5">Journal</th>
-                  <th className="border-b border-line bg-paper px-3 py-2.5">N°</th>
-                  <th className="border-b border-line bg-paper px-3 py-2.5">Date</th>
-                  <th className="border-b border-line bg-paper px-3 py-2.5">Pièce</th>
-                  <th className="border-b border-line bg-paper px-3 py-2.5">Libellé</th>
-                  <th className="border-b border-line bg-paper px-3 py-2.5 text-right">Débit</th>
-                  <th className="border-b border-line bg-paper px-3 py-2.5 text-right">Crédit</th>
-                  <th className="w-20 border-b border-line bg-paper px-3 py-2.5" />
+                  <th className="border-b border-line bg-brand-100 px-3 py-2.5">Journal</th>
+                  <th className="border-b border-line bg-brand-100 px-3 py-2.5">N°</th>
+                  <th className="border-b border-line bg-brand-100 px-3 py-2.5">Date</th>
+                  <th className="border-b border-line bg-brand-100 px-3 py-2.5">Pièce</th>
+                  <th className="border-b border-line bg-brand-100 px-3 py-2.5">Libellé</th>
+                  <th className="border-b border-line bg-brand-100 px-3 py-2.5 text-right">Débit</th>
+                  <th className="border-b border-line bg-brand-100 px-3 py-2.5 text-right">Crédit</th>
+                  <th className="w-20 border-b border-line bg-brand-100 px-3 py-2.5" />
                 </tr>
               </thead>
               <tbody>
@@ -232,7 +246,19 @@ function EcrituresView() {
                   const j = journalByCode.get(e.journal);
                   return (
                     <Fragment key={e.id}>
-                      <tr className={clsx('group transition-colors hover:bg-brand-50/50', isOpen && 'bg-brand-50/50')}>
+                      <tr
+                        aria-selected={ligne === e.id}
+                        onClick={(ev) => {
+                          if (!(ev.target as HTMLElement).closest('button, input')) setLigne((l) => (l === e.id ? null : e.id));
+                        }}
+                        onDoubleClick={() => ouvrir(e)}
+                        className={clsx(
+                          'group cursor-pointer transition-colors',
+                          ligne === e.id
+                            ? 'bg-brand-50 shadow-[inset_3px_0_0_var(--color-brand-600)]'
+                            : clsx('hover:bg-brand-50/50', isOpen && 'bg-brand-50/50'),
+                        )}
+                      >
                         <td className="border-b border-line/70 py-2.5 pl-4">
                           <input
                             type="checkbox"
@@ -271,7 +297,7 @@ function EcrituresView() {
                         <td className="border-b border-line/70 px-3 py-2.5 text-right">
                           <button
                             className="btn btn-ghost h-8 px-2 text-[13px]"
-                            onClick={() => navigate(`/app/saisie?journal=${e.journal}&mois=${moisDe(e.date)}&id=${e.id}`)}
+                            onClick={() => ouvrir(e)}
                             title={e.statut === 'validee' ? 'Voir' : 'Modifier'}
                           >
                             <Pencil className="size-3.5" /> {e.statut === 'validee' ? 'Voir' : 'Modifier'}
@@ -298,7 +324,7 @@ function EcrituresView() {
               </tbody>
               <tfoot>
                 <tr className="font-bold">
-                  <td colSpan={6} className="px-3 py-3 text-right text-[12.5px] uppercase tracking-wide text-muted">
+                  <td colSpan={6} className="px-3 py-3 text-right text-[13px] text-muted">
                     Total ({list.length})
                   </td>
                   <td className="num px-3 py-3 text-right">{formatMontant(sum.debit)}</td>
@@ -310,6 +336,15 @@ function EcrituresView() {
           </div>
         )}
       </div>
+      <ConfirmDialog
+        open={toDelete !== null}
+        onClose={() => setToDelete(null)}
+        onConfirm={() => toDelete && void supprimer(toDelete)}
+        title="Supprimer ce brouillard ?"
+        message={`« ${toDelete?.libelle || 'Sans libellé'} » n’a pas encore de numéro : l’écriture sera supprimée définitivement.`}
+        confirmLabel="Supprimer"
+        danger
+      />
     </>
   );
 }

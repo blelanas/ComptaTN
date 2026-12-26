@@ -4,6 +4,8 @@ import { useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Spinner } from '@/components/FullPageLoader';
 import { Badge, ConfirmDialog, Modal, PageHeader, useToast } from '@/components/ui';
+import { usePageActions } from '@/layout/actions';
+import { useShell } from '@/layout/shell';
 import { useCompany } from '@/lib/company';
 import { errorMessage } from '@/lib/errors';
 import { useCurrentUser } from '@/lib/session';
@@ -35,6 +37,12 @@ export default function SettingsPage() {
   const [params, setParams] = useSearchParams();
   const tab = (TABS.find((t) => t.id === params.get('onglet'))?.id ?? 'societe') as TabId;
   const { company } = useCompany();
+  const { executer } = useShell();
+  usePageActions({
+    ouvrir: { run: () => executer('societes'), titre: 'Ouvrir une autre société' },
+    // The other tabs say what they add.
+    ...(tab === 'societe' ? { ajouter: { run: () => executer('nouvelle-societe'), titre: 'Ajouter une société' } } : {}),
+  });
   return (
     <div>
       <PageHeader title="Paramètres" description="Informations de la société, exercices et accès de votre équipe." />
@@ -47,7 +55,7 @@ export default function SettingsPage() {
             onClick={() => setParams(t.id === 'societe' ? {} : { onglet: t.id }, { replace: true })}
             className={clsx(
               'rounded-lg px-4 py-1.5 text-sm font-semibold transition-colors',
-              tab === t.id ? 'bg-brand-600 text-white' : 'text-ink-soft hover:text-ink',
+              tab === t.id ? 'bg-brand-600 text-white dark:bg-brand-900' : 'text-ink-soft hover:text-ink',
             )}
           >
             {t.label}
@@ -207,6 +215,7 @@ function ExercicesTab() {
   const [busy, setBusy] = useState(false);
   const exercices = sortExercices(company.exercices);
   const next = nextExercice(company.exercices);
+  usePageActions({ ajouter: { run: () => setDialog({ mode: 'add', draft: next }), titre: `Ouvrir l’exercice ${next.annee}` } });
 
   const others = dialog?.mode === 'edit' ? company.exercices.filter((e) => e.annee !== dialog.original.annee) : company.exercices;
   const dateError = dialog ? validateExercice(dialog.draft.debut, dialog.draft.fin, others) : null;
@@ -235,7 +244,7 @@ function ExercicesTab() {
     <div className="max-w-3xl">
       <div className="card overflow-x-auto">
         <table className="w-full text-sm">
-          <thead className="bg-paper text-left text-xs font-semibold uppercase tracking-wide text-muted">
+          <thead className="bg-brand-100 text-left text-[13px] font-semibold text-brand-800">
             <tr>
               <th className="px-4 py-3 sm:px-5">Exercice</th>
               <th className="px-4 py-3 sm:px-5">Période</th>
@@ -330,6 +339,10 @@ function UsersTab() {
   const [lastInvited, setLastInvited] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<{ kind: 'member'; uid: string; nom: string } | { kind: 'invite'; email: string } | null>(null);
 
+  usePageActions({
+    ajouter: isOwner && !isDemo && { run: () => document.getElementById('invite-email')?.focus(), titre: 'Inviter une personne' },
+  });
+
   const members = Object.entries(company.members).sort(([, a], [, b]) =>
     a.role === b.role ? a.nom.localeCompare(b.nom, 'fr') : a.role === 'proprietaire' ? -1 : 1,
   );
@@ -382,7 +395,7 @@ function UsersTab() {
   return (
     <div className="max-w-3xl space-y-6">
       {isDemo ? (
-        <div className="flex gap-3 rounded-xl bg-gold-50 p-4 text-sm text-gold-700">
+        <div className="flex gap-3 rounded-xl bg-accent-50 p-4 text-sm text-accent-700">
           <Lock className="mt-0.5 size-4 shrink-0" />
           <p>
             Les invitations sont disponibles avec un compte : chaque personne invitée se connecte avec son propre e-mail.{' '}
@@ -440,7 +453,7 @@ function UsersTab() {
         <ul className="divide-y divide-line">
           {members.map(([uid, m]) => (
             <li key={uid} className="flex items-center gap-3 px-5 py-3">
-              <span className="grid size-9 shrink-0 place-items-center rounded-full bg-gold-100 text-sm font-bold text-gold-700">
+              <span className="grid size-9 shrink-0 place-items-center rounded-full bg-accent-100 text-sm font-bold text-accent-700">
                 {initials(m.nom)}
               </span>
               <span className="min-w-0 flex-1">

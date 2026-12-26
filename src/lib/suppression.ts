@@ -11,7 +11,7 @@ export function chunk<T>(list: T[], size = BATCH_MAX): T[][] {
 }
 
 /** Documents of `companies/{id}/data` that do not depend on the date. */
-export const FIXED_DATA_DOCS = ['plan', 'journaux', 'tiers', 'compteurs'] as const;
+export const FIXED_DATA_DOCS = ['plan', 'journaux', 'tiers', 'notes', 'compteurs'] as const;
 
 /**
  * Every data document a company may hold, without reading the collection

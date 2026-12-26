@@ -7,6 +7,9 @@ import { normalize } from '@/features/plan-comptable/accounts';
 import { usePlanComptable } from '@/features/plan-comptable/store';
 import { ComptaGate, ComptaSaveIndicator, Field } from '@/features/saisie/shared';
 import { useCompta } from '@/features/saisie/store';
+import { usePageActions } from '@/layout/actions';
+import { useCompany } from '@/lib/company';
+import { csvMontant, download, toCsv } from '@/lib/csv';
 import { formatMontant } from '@/lib/money';
 import {
   emptyTiers,
@@ -21,7 +24,7 @@ import {
 
 export default function TiersPage() {
   return (
-    <ComptaGate title="Clients & fournisseurs">
+    <ComptaGate title="Clients et fournisseurs">
       <TiersView />
     </ComptaGate>
   );
@@ -37,6 +40,8 @@ function TiersView() {
   const [query, setQuery] = useState('');
   const [modal, setModal] = useState<ModalState>(null);
   const [toDelete, setToDelete] = useState<Tiers | null>(null);
+  const [choisi, setChoisi] = useState<string | null>(null);
+  const { company } = useCompany();
 
   const counts = useMemo(
     () => ({
@@ -61,16 +66,35 @@ function TiersView() {
   };
   const total = list.reduce((sum, t) => sum + solde(t), 0);
 
+  const nomType = type === 'client' ? 'client' : 'fournisseur';
+  const selection = list.find((t) => t.id === choisi);
+  const utilise = Boolean(selection && comptesUtilises.has(selection.compte));
+  usePageActions({
+    ouvrir: selection && { run: () => setModal({ mode: 'edit', tiers: selection }), titre: `Ouvrir la fiche de ${selection.nom}` },
+    ajouter: { run: () => setModal({ mode: 'create', type }), titre: `Ajouter un ${nomType}` },
+    supprimer: selection && {
+      run: () => setToDelete(selection),
+      inactif: utilise,
+      titre: utilise ? `${selection.nom} a des écritures : fermez sa fiche plutôt` : `Supprimer ${selection.nom}`,
+    },
+    exporter: list.length > 0 && {
+      run: () =>
+        download(
+          `${nomType}s-${company.code}.csv`,
+          toCsv([
+            ['Nom', 'Compte', 'Matricule fiscal', 'Adresse', 'Ville', 'Téléphone', 'E-mail', 'Solde'],
+            ...list.map((t) => [t.nom, t.compte, t.matriculeFiscal, t.adresse, t.ville, t.telephone, t.email, csvMontant(solde(t))]),
+          ]),
+        ),
+      titre: `Exporter les ${nomType}s pour Excel`,
+    },
+  });
+
   return (
     <>
       <PageHeader
-        title="Clients & fournisseurs"
+        title="Clients et fournisseurs"
         description="Chaque tiers a son compte auxiliaire (411… pour les clients, 401… pour les fournisseurs), créé automatiquement."
-        actions={
-          <button className="btn btn-primary" onClick={() => setModal({ mode: 'create', type })}>
-            <Plus className="size-4" /> Nouveau {type === 'client' ? 'client' : 'fournisseur'}
-          </button>
-        }
       />
 
       <div className="card overflow-hidden">
@@ -129,15 +153,15 @@ function TiersView() {
           <div className="overflow-x-auto">
             <table className="w-full min-w-[760px] text-sm">
               <thead>
-                <tr className="text-left text-[11.5px] font-bold uppercase tracking-[0.06em] text-muted">
-                  <th className="border-b border-line bg-paper px-4 py-2.5">Nom</th>
-                  <th className="border-b border-line bg-paper px-4 py-2.5">Compte</th>
-                  <th className="border-b border-line bg-paper px-4 py-2.5">Matricule fiscal</th>
-                  <th className="border-b border-line bg-paper px-4 py-2.5">Contact</th>
-                  <th className="border-b border-line bg-paper px-4 py-2.5 text-right">
+                <tr className="text-left text-[13px] font-semibold text-brand-800">
+                  <th className="border-b border-line bg-brand-100 px-4 py-2.5">Nom</th>
+                  <th className="border-b border-line bg-brand-100 px-4 py-2.5">Compte</th>
+                  <th className="border-b border-line bg-brand-100 px-4 py-2.5">Matricule fiscal</th>
+                  <th className="border-b border-line bg-brand-100 px-4 py-2.5">Contact</th>
+                  <th className="border-b border-line bg-brand-100 px-4 py-2.5 text-right">
                     {type === 'client' ? 'À recevoir' : 'À payer'}
                   </th>
-                  <th className="border-b border-line bg-paper px-4 py-2.5" />
+                  <th className="border-b border-line bg-brand-100 px-4 py-2.5" />
                 </tr>
               </thead>
               <tbody>
@@ -145,7 +169,17 @@ function TiersView() {
                   const s = solde(t);
                   const used = comptesUtilises.has(t.compte);
                   return (
-                    <tr key={t.id} className={clsx('group', !t.actif && 'opacity-60')}>
+                    <tr
+                      key={t.id}
+                      aria-selected={choisi === t.id}
+                      onClick={() => setChoisi((c) => (c === t.id ? null : t.id))}
+                      onDoubleClick={() => setModal({ mode: 'edit', tiers: t })}
+                      className={clsx(
+                        'group cursor-pointer transition-colors',
+                        choisi === t.id ? 'bg-brand-50 shadow-[inset_3px_0_0_var(--color-brand-600)]' : 'hover:bg-brand-50/60',
+                        !t.actif && 'opacity-60',
+                      )}
+                    >
                       <td className="border-b border-line/70 px-4 py-3">
                         <div className="flex items-center gap-3">
                           <span
@@ -192,7 +226,7 @@ function TiersView() {
                         {s === 0 ? <span className="text-faint">0,000</span> : formatMontant(s)}
                       </td>
                       <td className="border-b border-line/70 px-2 py-3">
-                        <div className="flex justify-end gap-0.5">
+                        <div className="flex justify-end gap-0.5 print:hidden" onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
                           <button
                             className="btn btn-ghost h-8 w-8 px-0"
                             title="Modifier"

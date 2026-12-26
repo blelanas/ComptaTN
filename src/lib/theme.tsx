@@ -81,20 +81,21 @@ export function ThemeToggle({ className, onDark = false }: { className?: string;
       title={label}
       className={clsx(
         'relative grid size-10 shrink-0 place-items-center overflow-hidden rounded-[10px] transition-colors',
-        onDark ? 'text-brand-200 hover:bg-white/10 hover:text-white' : 'border border-line-strong bg-surface text-ink-soft hover:bg-paper',
+        onDark ? 'text-white/85 hover:bg-white/10 hover:text-white' : 'border border-line-strong bg-surface text-ink-soft hover:bg-paper',
         className,
       )}
     >
       <Sun
         className={clsx(
           'absolute size-[18px] transition-all duration-500',
-          dark ? 'rotate-90 scale-0 opacity-0' : 'rotate-0 scale-100 opacity-100 text-gold-600',
+          !onDark && 'text-accent-600',
+          dark ? 'rotate-90 scale-0 opacity-0' : 'rotate-0 scale-100 opacity-100',
         )}
       />
       <Moon
         className={clsx(
           'absolute size-[18px] transition-all duration-500',
-          dark ? 'rotate-0 scale-100 opacity-100 text-gold-400' : '-rotate-90 scale-0 opacity-0',
+          dark ? 'rotate-0 scale-100 opacity-100 text-accent-400' : '-rotate-90 scale-0 opacity-0',
         )}
       />
     </button>

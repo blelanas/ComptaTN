@@ -8,7 +8,7 @@ import { createPortal } from 'react-dom';
 const BADGE_TONES = {
   neutral: 'bg-ink/5 text-ink-soft',
   brand: 'bg-brand-50 text-brand-700',
-  gold: 'bg-gold-50 text-gold-700',
+  accent: 'bg-accent-50 text-accent-700',
   success: 'bg-success-50 text-success-600',
   danger: 'bg-danger-50 text-danger-600',
   warning: 'bg-warning-50 text-warning-600',
@@ -196,12 +196,12 @@ export const useToast = () => useContext(ToastContext);
 
 export function PageHeader({ title, description, actions }: { title: string; description?: ReactNode; actions?: ReactNode }) {
   return (
-    <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
+    <div className="page-header mb-5 flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
       <div>
-        <h1 className="text-2xl font-extrabold tracking-tight">{title}</h1>
-        {description && <p className="mt-1 text-sm text-muted">{description}</p>}
+        <h1 className="text-[28px] font-medium leading-tight tracking-tight">{title}</h1>
+        {description && <p className="mt-1 text-[15px] text-muted">{description}</p>}
       </div>
-      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+      {actions && <div className="flex flex-wrap items-center gap-2 print:hidden">{actions}</div>}
     </div>
   );
 }

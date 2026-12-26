@@ -1,5 +1,4 @@
 import clsx from 'clsx';
-import { Download, Printer } from 'lucide-react';
 import { useMemo, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { classLabel } from '@/features/plan-comptable/accounts';
@@ -92,25 +91,11 @@ export function periodeLabel(p: Periode): string {
   return `du ${formatDate(p.du)} au ${formatDate(p.au)} · ${p.brouillards ? 'brouillards compris' : 'écritures validées uniquement'}`;
 }
 
-/** Export + print buttons for a page header. */
-export function ExportActions({ onExport, disabled }: { onExport: () => void; disabled?: boolean }) {
-  return (
-    <>
-      <button className="btn btn-secondary print:hidden" disabled={disabled} onClick={() => window.print()}>
-        <Printer className="size-4" /> Imprimer
-      </button>
-      <button className="btn btn-secondary print:hidden" disabled={disabled} onClick={onExport}>
-        <Download className="size-4" /> Exporter (Excel)
-      </button>
-    </>
-  );
-}
-
 /** Title shown only on paper: company, report and period. */
 export function PrintTitle({ title, periode }: { title: string; periode: Periode }) {
   const { company } = useCompany();
   return (
-    <div className="mb-4 hidden print:block">
+    <div className="print-header mb-4 hidden print:block">
       <p className="text-lg font-bold">
         {company.raisonSociale} — {title}
       </p>
@@ -137,11 +122,11 @@ export function SoldeCell({ value, className, strong }: { value: Millimes; class
       ) : (
         <>
           {formatMontant(Math.abs(value))}
-          <span className={clsx('ml-1 text-[11px] font-bold', value > 0 ? 'text-brand-600' : 'text-gold-600')}>{value > 0 ? 'D' : 'C'}</span>
+          <span className={clsx('ml-1 text-[11px] font-bold', value > 0 ? 'text-brand-600' : 'text-accent-600')}>{value > 0 ? 'D' : 'C'}</span>
         </>
       )}
     </td>
   );
 }
 
-export const TH = 'border-b border-line bg-paper px-3 py-2.5 text-left text-[11.5px] font-bold uppercase tracking-[0.06em] text-muted';
+export const TH = 'border-b border-line bg-brand-100 px-3 py-2.5 text-left text-[13px] font-semibold text-brand-800';

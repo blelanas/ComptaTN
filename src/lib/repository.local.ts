@@ -4,7 +4,7 @@ import type { Journal } from '@/features/saisie/journaux';
 import { fromStored, remove, upsert, valider, type Compteurs } from '@/features/saisie/stockage';
 import type { Tiers } from '@/features/tiers/model';
 import { companyCode, exerciceCalendaire, type Company } from '@/features/societes/model';
-import { DemoLimitError, type AdminCompany, type Repository } from './repository';
+import { DemoLimitError, type AdminCompany, type Note, type Repository } from './repository';
 
 /** Demo mode: data stays in this browser (localStorage). */
 
@@ -146,6 +146,17 @@ export function createLocalRepository(): Repository {
 
     async saveTiers(companyId, tiers) {
       write(dataKey(companyId, 'tiers'), tiers);
+    },
+
+    async loadNotes(companyId) {
+      return get<Record<string, Note>>(dataKey(companyId, 'notes')) ?? {};
+    },
+
+    async saveNote(companyId, key, note) {
+      const notes = { ...(get<Record<string, Note>>(dataKey(companyId, 'notes')) ?? {}) };
+      if (note) notes[key] = note;
+      else delete notes[key];
+      write(dataKey(companyId, 'notes'), notes);
     },
 
     async loadEcritures(companyId, mois) {

@@ -1,24 +1,10 @@
 import clsx from 'clsx';
-import {
-  BookOpen,
-  Check,
-  ChevronsLeft,
-  ChevronsRight,
-  Cloud,
-  CloudOff,
-  Download,
-  Pencil,
-  Plus,
-  Power,
-  Printer,
-  Search,
-  Trash2,
-  Upload,
-  X,
-} from 'lucide-react';
+import { BookOpen, Check, Cloud, CloudOff, Plus, Power, Search, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { ConfirmDialog, useToast } from '@/components/ui';
+import { ConfirmDialog, PageHeader, useToast } from '@/components/ui';
+import { usePageActions } from '@/layout/actions';
+import { PageAside } from '@/layout/shell';
 import { useCompany } from '@/lib/company';
 import { useCompta } from '@/features/saisie/store';
 import { canDelete, matchesQuery, suggestChildNumero, toCsv, validateNumero, type AccountNode } from './accounts';
@@ -42,24 +28,6 @@ const FILTERS = [
 ] as const;
 
 type FilterId = (typeof FILTERS)[number]['id'];
-
-const PANEL_KEY = 'raqib.plan-comptable.panneau';
-
-function readPanelPref(): boolean {
-  try {
-    return localStorage.getItem(PANEL_KEY) !== 'masque';
-  } catch {
-    return true;
-  }
-}
-
-function writePanelPref(open: boolean) {
-  try {
-    localStorage.setItem(PANEL_KEY, open ? 'visible' : 'masque');
-  } catch {
-    // Storage blocked: the choice lasts until the page is reloaded.
-  }
-}
 
 export default function PlanComptablePage() {
   const { status, loadError, retry } = usePlanComptable();
@@ -131,7 +99,6 @@ function PlanComptableView() {
   const [filter, setFilter] = useState<FilterId>('all');
   const [showGroups, setShowGroups] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
-  const [panelOpen, setPanelOpen] = useState(readPanelPref);
   const [modal, setModal] = useState<AccountModalState>(null);
   const [importOpen, setImportOpen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState<AccountNode | null>(null);
@@ -201,25 +168,33 @@ function PlanComptableView() {
     toast('Plan comptable exporté (CSV, s’ouvre dans Excel)');
   };
 
-  const togglePanel = (open: boolean) => {
-    setPanelOpen(open);
-    writePanelPref(open);
-  };
+  usePageActions({
+    ouvrir: current && { run: () => setModal({ mode: 'edit', numero: current.numero }), titre: `Ouvrir le compte ${current.numero}` },
+    ajouter: { run: openCreateInGroup, titre: suggestPrefix ? `Ajouter un compte ${suggestPrefix}…` : 'Ajouter un compte' },
+    supprimer: current && {
+      run: () => setConfirmDelete(current),
+      inactif: !deleteCheck?.ok,
+      titre: deleteCheck?.ok ? `Supprimer le compte ${current.numero}` : deleteCheck?.reason,
+    },
+    importer: { run: () => setImportOpen(true), titre: 'Importer votre plan comptable (CSV)' },
+    exporter: { run: exportCsv, titre: 'Exporter le plan comptable pour Excel' },
+  });
 
   const queryIsNewNumero = /^\d+$/.test(q) && !validateNumero(q, new Set(accounts.map((a) => a.numero)));
 
   return (
-    <div className="flex flex-wrap items-start gap-5">
-      {/* ───────────── Table ───────────── */}
-      <section className="flex min-w-0 flex-[999_1_600px] flex-col overflow-hidden rounded-2xl border border-line bg-surface print:border-0">
+    <>
+      <PageHeader
+        title="Plan comptable"
+        description={
+          <>
+            Référentiel SCE tunisien, comptes à 8 chiffres
+            <span className="hidden print:inline"> · {company.raisonSociale}</span>
+          </>
+        }
+      />
+      <section className="flex min-w-0 flex-col overflow-hidden rounded-2xl border border-line bg-surface print:border-0">
         <div className="flex flex-wrap items-center gap-3.5 border-b border-line px-[18px] py-4">
-          <div className="mr-1.5">
-            <h1 className="text-xl font-extrabold tracking-tight">Plan comptable</h1>
-            <p className="text-[12.5px] text-muted">
-              Référentiel SCE tunisien · comptes à 8 chiffres
-              <span className="hidden print:inline"> · {company.raisonSociale}</span>
-            </p>
-          </div>
           <label className="flex h-10 max-w-[380px] flex-[1_1_240px] items-center gap-2 rounded-[10px] border border-line-strong bg-surface px-3 focus-within:border-brand-500 focus-within:ring-3 focus-within:ring-brand-100 print:hidden">
             <Search className="size-4 shrink-0 text-muted" />
             <span className="sr-only">Rechercher un compte</span>
@@ -250,7 +225,7 @@ function PlanComptableView() {
             onClick={() => setShowGroups((s) => !s)}
             className="flex items-center gap-2.5 px-1 py-1.5 text-sm font-medium text-ink-soft print:hidden"
           >
-            <span className={clsx('relative h-[22px] w-[38px] rounded-full transition-colors', showGroups ? 'bg-brand-900' : 'bg-line-strong')}>
+            <span className={clsx('relative h-[22px] w-[38px] rounded-full transition-colors', showGroups ? 'bg-brand-600' : 'bg-line-strong')}>
               <span
                 className={clsx(
                   'absolute top-[3px] size-4 rounded-full bg-white shadow-sm transition-[left]',
@@ -260,14 +235,21 @@ function PlanComptableView() {
             </span>
             Afficher les regroupements
           </button>
-          {!panelOpen && (
-            <button className="btn btn-secondary ml-auto h-[38px] rounded-[10px] print:hidden" onClick={() => togglePanel(true)}>
-              Actions <ChevronsLeft className="size-4" />
-            </button>
-          )}
+          <select
+            className="input w-auto cursor-pointer xl:hidden print:hidden"
+            value={filter}
+            onChange={(e) => setFilter(e.target.value as FilterId)}
+            aria-label="Classe"
+          >
+            {FILTERS.map((f) => (
+              <option key={f.id} value={f.id}>
+                {f.label}
+              </option>
+            ))}
+          </select>
         </div>
 
-        <div className="max-h-[calc(100vh-232px)] min-h-80 overflow-auto print:max-h-none print:overflow-visible">
+        <div className="max-h-[calc(100dvh-330px)] min-h-96 overflow-auto print:max-h-none print:overflow-visible">
           <table className="w-full border-collapse text-[13.5px]">
             <thead>
               <tr>
@@ -275,7 +257,7 @@ function PlanComptableView() {
                   <th
                     key={h}
                     className={clsx(
-                      'sticky top-0 z-[1] whitespace-nowrap border-b border-line bg-paper px-4 py-[11px] text-left text-[11.5px] font-bold uppercase tracking-[0.06em] text-muted',
+                      'sticky top-0 z-[1] whitespace-nowrap border-b border-line bg-brand-100 px-4 py-[11px] text-left text-[13px] font-semibold text-brand-800',
                       h === 'Options' && 'hidden sm:table-cell',
                     )}
                   >
@@ -301,7 +283,7 @@ function PlanComptableView() {
             <div className="flex flex-col items-center gap-2.5 px-6 py-12 text-center">
               <p className="text-[15px] font-bold">{q ? `Aucun compte ne correspond à « ${q} »` : 'Aucun compte dans cette classe'}</p>
               <p className="text-sm text-muted">
-                {q ? 'Vérifiez le numéro ou cherchez par libellé.' : 'Créez-en un depuis le panneau Actions.'}
+                {q ? 'Vérifiez le numéro ou cherchez par libellé.' : 'Créez-en un avec le bouton Ajouter.'}
               </p>
               {queryIsNewNumero && (
                 <button className="btn btn-primary mt-1.5 h-10 rounded-[10px]" onClick={() => openCreate(q)}>
@@ -328,75 +310,26 @@ function PlanComptableView() {
         </div>
       </section>
 
-      {/* ───────────── Actions panel ───────────── */}
-      {panelOpen && (
-        <aside className="flex max-w-full flex-[1_1_290px] flex-col gap-[18px] rounded-2xl border border-line bg-surface p-4 print:hidden">
-          <div className="flex items-center justify-between">
-            <PanelTitle>Actions</PanelTitle>
-            <button className="btn btn-secondary h-8 rounded-lg px-2.5 text-[13px]" onClick={() => togglePanel(false)}>
-              Masquer <ChevronsRight className="size-4" />
-            </button>
-          </div>
-
-          <div className="flex flex-col gap-2">
+      <PageAside>
+        <div className="flex flex-wrap gap-2 xl:flex-col xl:rounded-2xl xl:border xl:border-line xl:bg-surface xl:p-2">
             <button
-              className="btn btn-primary h-11 rounded-[11px] font-bold shadow-[0_6px_16px_-8px_rgb(11_31_68/0.8)]"
-              onClick={openCreateInGroup}
-              title={suggestPrefix ? `Propose le prochain numéro libre commençant par ${suggestPrefix}` : undefined}
-            >
-              <Plus className="size-[18px]" strokeWidth={2.4} />
-              {suggestPrefix ? `Nouveau compte ${suggestPrefix}…` : 'Nouveau compte'}
-            </button>
-            <div className="grid grid-cols-2 gap-2">
-              <ActionButton icon={Pencil} disabled={!current} onClick={() => current && setModal({ mode: 'edit', numero: current.numero })}>
-                Modifier
-              </ActionButton>
-              <ActionButton
-                icon={Trash2}
-                danger
-                disabled={!current || !deleteCheck?.ok}
-                title={deleteCheck && !deleteCheck.ok ? deleteCheck.reason : undefined}
-                onClick={() => current && setConfirmDelete(current)}
-              >
-                Supprimer
-              </ActionButton>
-            </div>
-            <ActionButton
-              icon={Power}
-              align="left"
+              className="btn btn-secondary h-10 justify-start"
               disabled={!current || current.isGroup}
-              title={current?.isGroup ? 'Seuls les comptes de mouvement se ferment.' : undefined}
+              title={current?.isGroup ? 'Seuls les comptes de mouvement se ferment.' : 'Un compte fermé ne peut plus être utilisé en saisie.'}
               onClick={() => {
                 if (!current) return;
                 update(current.numero, { actif: !current.actif });
                 toast(current.actif ? `Compte ${current.numero} fermé` : `Compte ${current.numero} rouvert`);
               }}
             >
-              {current && !current.actif ? 'Rouvrir le compte' : 'Fermer le compte'}
-            </ActionButton>
-            {current && deleteCheck && !deleteCheck.ok && <p className="text-xs text-muted">{deleteCheck.reason}</p>}
-
-            <div className="my-0.5 h-px bg-line" />
-            <ActionButton
-              icon={BookOpen}
-              align="left"
-              title="Remettre le plan au référentiel SCE d’origine"
-              onClick={() => setConfirmReset(true)}
-            >
-              Plan de référence SCE
-            </ActionButton>
-            <ActionButton icon={Upload} align="left" onClick={() => setImportOpen(true)}>
-              <span className="flex-1 whitespace-nowrap text-left">Importer mon plan</span>
-              <span className="whitespace-nowrap rounded-md bg-gold-50 px-1.5 py-0.5 text-[11px] font-bold text-gold-700">CSV · Excel</span>
-            </ActionButton>
-            <ActionButton icon={Download} align="left" onClick={exportCsv}>
-              Exporter (Excel)
-            </ActionButton>
-            <ActionButton icon={Printer} align="left" onClick={() => window.print()}>
-              Imprimer le plan
-            </ActionButton>
-          </div>
-
+              <Power className="size-4 shrink-0" /> {current && !current.actif ? 'Rouvrir le compte' : 'Fermer le compte'}
+            </button>
+            <button className="btn btn-secondary h-10 justify-start" title="Remettre le plan au référentiel SCE d’origine" onClick={() => setConfirmReset(true)}>
+              <BookOpen className="size-4 shrink-0" /> Plan de référence
+            </button>
+            {current && deleteCheck && !deleteCheck.ok && <p className="text-[13px] text-muted">{deleteCheck.reason}</p>}
+        </div>
+        <div className="hidden flex-col gap-4 rounded-2xl border border-line bg-surface p-3.5 xl:flex">
           <div>
             <PanelTitle className="mb-1.5">Plan</PanelTitle>
             <Stat label="Comptes de mouvement" value={stats.mouvements} />
@@ -416,14 +349,14 @@ function PlanComptableView() {
                   aria-pressed={active}
                   className={clsx(
                     'flex items-center gap-2.5 rounded-lg py-[7px] pr-2 text-left text-sm transition-colors',
-                    f.sub ? 'pl-9' : 'pl-2',
+                    f.sub ? 'pl-5' : 'pl-2',
                     active ? 'bg-brand-50' : 'hover:bg-paper',
                   )}
                 >
                   <span
                     className={clsx(
                       'grid size-[18px] shrink-0 place-items-center rounded-full border-[1.5px]',
-                      active ? 'border-brand-900 bg-brand-900' : 'border-line-strong bg-surface',
+                      active ? 'border-brand-600 bg-brand-600' : 'border-line-strong bg-surface',
                     )}
                   >
                     {active && <Check className="size-[11px] text-white" strokeWidth={3.4} />}
@@ -434,8 +367,8 @@ function PlanComptableView() {
               );
             })}
           </div>
-        </aside>
-      )}
+        </div>
+      </PageAside>
 
       <AccountModal
         state={modal}
@@ -482,7 +415,7 @@ function PlanComptableView() {
         confirmLabel="Revenir au référentiel"
         danger
       />
-    </div>
+    </>
   );
 }
 
@@ -503,7 +436,7 @@ function AccountRow({
   return (
     <tr id={`acc-${node.numero}`} className="group cursor-pointer" onClick={onSelect} onDoubleClick={onEdit} aria-selected={selected}>
       <td
-        className={clsx(cell, 'whitespace-nowrap', selected && 'shadow-[inset_3px_0_0_var(--color-gold-500)]')}
+        className={clsx(cell, 'whitespace-nowrap', selected && 'shadow-[inset_3px_0_0_var(--color-accent-500)]')}
         style={indent ? { paddingLeft: 16 + node.depth * 18 } : undefined}
       >
         <button
@@ -527,7 +460,7 @@ function AccountRow({
       </td>
       <td className={clsx(cell, 'hidden sm:table-cell')}>
         <div className="flex flex-wrap gap-1.5">
-          {node.lettrable && !node.isGroup && <Tag tone="gold">Tiers · lettrable</Tag>}
+          {node.lettrable && !node.isGroup && <Tag tone="accent">Tiers · lettrable</Tag>}
           {node.origine === 'perso' && <Tag tone="success">Personnalisé</Tag>}
           {!node.actif && <Tag tone="danger">Fermé</Tag>}
         </div>
@@ -537,7 +470,7 @@ function AccountRow({
 }
 
 const TAG_TONES = {
-  gold: 'bg-gold-50 text-gold-700',
+  accent: 'bg-accent-50 text-accent-700',
   success: 'bg-success-50 text-success-600',
   danger: 'bg-danger-50 text-danger-600',
 };
@@ -547,7 +480,7 @@ function Tag({ tone, children }: { tone: keyof typeof TAG_TONES; children: React
 }
 
 function PanelTitle({ children, className }: { children: ReactNode; className?: string }) {
-  return <p className={clsx('text-[11.5px] font-extrabold uppercase tracking-[0.1em] text-muted', className)}>{children}</p>;
+  return <p className={clsx('font-title text-[15px] font-semibold', className)}>{children}</p>;
 }
 
 function Stat({ label, value, highlight }: { label: string; value: number; highlight?: boolean }) {
@@ -556,41 +489,5 @@ function Stat({ label, value, highlight }: { label: string; value: number; highl
       <span className="text-ink-soft">{label}</span>
       <span className={clsx('num font-bold', highlight && 'text-brand-600')}>{value}</span>
     </div>
-  );
-}
-
-function ActionButton({
-  icon: Icon,
-  children,
-  onClick,
-  disabled,
-  danger,
-  title,
-  align = 'center',
-}: {
-  icon: typeof Plus;
-  children: ReactNode;
-  onClick: () => void;
-  disabled?: boolean;
-  danger?: boolean;
-  title?: string;
-  align?: 'center' | 'left';
-}) {
-  return (
-    <button
-      className={clsx(
-        'flex h-10 items-center gap-2.5 rounded-[10px] border bg-surface px-3.5 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-45',
-        align === 'center' ? 'justify-center' : 'justify-start text-left',
-        danger
-          ? 'border-danger-600/30 text-danger-600 enabled:hover:bg-danger-50'
-          : 'border-line-strong text-ink enabled:hover:border-brand-200 enabled:hover:bg-paper',
-      )}
-      onClick={onClick}
-      disabled={disabled}
-      title={title}
-    >
-      <Icon className="size-4 shrink-0" strokeWidth={1.8} />
-      {children}
-    </button>
   );
 }

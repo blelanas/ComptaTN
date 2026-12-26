@@ -27,6 +27,11 @@ export interface Repository {
   loadTiers(companyId: string): Promise<Tiers[]>;
   saveTiers(companyId: string, tiers: Tiers[]): Promise<void>;
 
+  /** Notes left on the pages, by page key. Shared by the members of the company. */
+  loadNotes(companyId: string): Promise<Record<string, Note>>;
+  /** Saves the note of one page (the others are untouched); null deletes it. */
+  saveNote(companyId: string, key: string, note: Note | null): Promise<void>;
+
   /** Entries of the given months ('2026-01'…), stored month by month. */
   loadEcritures(companyId: string, mois: string[]): Promise<Ecriture[]>;
   /**
@@ -62,6 +67,15 @@ export interface Repository {
   listMyInvitations(): Promise<Invitation[]>;
   acceptInvitation(invitation: Invitation): Promise<void>;
   declineInvitation(invitation: Invitation): Promise<void>;
+}
+
+/** A free text left on a page. */
+export interface Note {
+  texte: string;
+  /** Who wrote it last. */
+  par: string;
+  /** ISO date-time. */
+  le: string;
 }
 
 /** What the super admin sees of a company: never its accounting data. */

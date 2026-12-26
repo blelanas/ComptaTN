@@ -97,7 +97,7 @@ export function ImportDialog({ open, onClose, onImported }: { open: boolean; onC
           </div>
           <div className="max-h-[45vh] overflow-auto rounded-xl border border-line">
             <table className="w-full text-sm">
-              <thead className="sticky top-0 bg-paper text-left text-xs font-semibold uppercase tracking-wide text-muted">
+              <thead className="sticky top-0 bg-brand-100 text-left text-[13px] font-semibold text-brand-800">
                 <tr>
                   <th className="px-3 py-2">Ligne</th>
                   <th className="px-3 py-2">Numéro</th>

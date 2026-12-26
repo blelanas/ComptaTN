@@ -15,17 +15,20 @@ import {
   X,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Badge, ConfirmDialog, PageHeader, useToast } from '@/components/ui';
 import { usePlanComptable } from '@/features/plan-comptable/store';
 import { formatDate, todayIso } from '@/features/societes/model';
 import { TiersModal } from '@/features/tiers/TiersPage';
 import type { Tiers } from '@/features/tiers/model';
+import { usePageActions } from '@/layout/actions';
 import { useCompany } from '@/lib/company';
+import { download } from '@/lib/csv';
 import { errorMessage } from '@/lib/errors';
 import { formatMontant, formatMontantOuVide, type Millimes } from '@/lib/money';
 import {
   COMPTES,
+  ecrituresToCsv,
   emptyLigne,
   finDeMois,
   genererLignes,
@@ -54,7 +57,7 @@ import { useCompta } from './store';
 
 export default function SaisiePage() {
   return (
-    <ComptaGate title="Saisie des journaux">
+    <ComptaGate title="Saisie des pièces">
       <SaisieView />
     </ComptaGate>
   );
@@ -74,7 +77,8 @@ function defaultDate(mois: string): string {
 
 function SaisieView() {
   const { journaux, ecritures } = useCompta();
-  const { exercice } = useCompany();
+  const { exercice, company } = useCompany();
+  const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const mois = useMemo(() => moisDeExercice(exercice), [exercice]);
   const actifs = journaux.filter((j) => j.actif);
@@ -107,10 +111,18 @@ function SaisieView() {
     [ecritures, journalCode, moisCourant],
   );
 
+  usePageActions({
+    ouvrir: { run: () => navigate('/app/saisie/ecritures'), titre: 'Ouvrir la liste des écritures' },
+    exporter: folio.length > 0 && {
+      run: () => download(`${journalCode}-${moisCourant}-${company.code}.csv`, ecrituresToCsv(folio)),
+      titre: 'Exporter les écritures du mois pour Excel',
+    },
+  });
+
   if (!journal) {
     return (
       <>
-        <PageHeader title="Saisie des journaux" />
+        <PageHeader title="Saisie des pièces" />
         <div className="card p-10 text-center">
           <p className="font-semibold">Aucun journal ouvert.</p>
           <Link to="/app/comptabilite/journaux" className="btn btn-primary mt-4">
@@ -124,17 +136,12 @@ function SaisieView() {
   return (
     <>
       <PageHeader
-        title="Saisie des journaux"
-        description="Choisissez un journal et un mois, puis saisissez vos écritures. Ctrl + Entrée valide, Ctrl + S enregistre le brouillard."
-        actions={
-          <Link to="/app/saisie/ecritures" className="btn btn-secondary">
-            Liste des écritures
-          </Link>
-        }
+        title="Saisie des pièces"
+        description="Choisissez le journal et le mois, puis saisissez la pièce. Ctrl + Entrée valide, Ctrl + S enregistre le brouillard."
       />
 
       {/* Journal × month (folio) */}
-      <div className="card mb-4 flex flex-wrap items-center gap-3 p-3">
+      <div className="card mb-4 flex flex-wrap items-center gap-3 p-3 print:hidden">
         <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Journal">
           {actifs.map((j) => (
             <button
@@ -303,6 +310,25 @@ function EcritureForm({
     }
   };
 
+  const vide = !draft.piece.trim() && !draft.libelle.trim() && draft.lignes.every(isEmptyLigne);
+  const modifie =
+    !locked &&
+    (editing
+      ? JSON.stringify([draft.date, draft.piece, draft.libelle, draft.lignes]) !==
+        JSON.stringify([editing.date, editing.piece, editing.libelle, editing.lignes.map((l) => ({ ...l }))])
+      : !vide);
+  usePageActions({
+    ajouter: editing
+      ? { run: onDone, titre: 'Saisir une nouvelle pièce', inactif: modifie }
+      : { run: () => (vide ? pieceRef.current?.focus() : addLigne(true)), titre: vide ? 'Saisir une nouvelle pièce' : 'Ajouter une ligne' },
+    supprimer: editing && {
+      run: () => setConfirmDelete(true),
+      inactif: locked,
+      titre: locked ? 'Une écriture validée ne se supprime pas' : 'Supprimer ce brouillard',
+    },
+    modifie,
+  });
+
   const onKeyDown = (e: React.KeyboardEvent) => {
     if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
       e.preventDefault();
@@ -330,7 +356,7 @@ function EcritureForm({
   };
 
   return (
-    <section className="card mb-4 overflow-hidden" onKeyDown={onKeyDown} aria-label="Écriture">
+    <section className={clsx('card mb-4 overflow-hidden', !editing && 'print:hidden')} onKeyDown={onKeyDown} aria-label="Écriture">
       <div className="flex flex-wrap items-center gap-3 border-b border-line px-5 py-3">
         <JournalCode journal={journal} />
         <h2 className="font-bold">
@@ -402,12 +428,12 @@ function EcritureForm({
       <div className="mt-4 overflow-x-auto">
         <table className="w-full min-w-[760px] text-sm">
           <thead>
-            <tr className="text-left text-[11.5px] font-bold uppercase tracking-[0.06em] text-muted">
-              <th className="w-[13.5rem] border-y border-line bg-paper px-3 py-2 pl-5">Compte</th>
-              <th className="border-y border-line bg-paper px-3 py-2">Libellé de la ligne</th>
-              <th className="w-40 border-y border-line bg-paper px-3 py-2 text-right">Débit</th>
-              <th className="w-40 border-y border-line bg-paper px-3 py-2 text-right">Crédit</th>
-              <th className="w-12 border-y border-line bg-paper px-2 py-2" />
+            <tr className="text-left text-[13px] font-semibold text-brand-800">
+              <th className="w-[13.5rem] border-y border-line bg-brand-100 px-3 py-2 pl-5">Compte</th>
+              <th className="border-y border-line bg-brand-100 px-3 py-2">Libellé de la ligne</th>
+              <th className="w-40 border-y border-line bg-brand-100 px-3 py-2 text-right">Débit</th>
+              <th className="w-40 border-y border-line bg-brand-100 px-3 py-2 text-right">Crédit</th>
+              <th className="w-12 border-y border-line bg-brand-100 px-2 py-2" />
             </tr>
           </thead>
           <tbody>
@@ -608,9 +634,9 @@ function SaisieRapide({
   };
 
   return (
-    <div className="mx-5 mt-4 rounded-2xl border border-dashed border-brand-200 bg-gradient-to-br from-brand-50/70 to-gold-50/50 p-4">
+    <div className="mx-5 mt-4 rounded-2xl border border-dashed print:hidden border-brand-200 dark:border-line-strong bg-gradient-to-br from-brand-50/70 to-accent-50/50 p-4">
       <div className="mb-3 flex flex-wrap items-center gap-2">
-        <span className="grid size-7 place-items-center rounded-lg bg-gold-500 text-brand-950">
+        <span className="grid size-7 place-items-center rounded-lg bg-accent-500 text-brand-950">
           <Sparkles className="size-4" />
         </span>
         <p className="text-sm font-bold">Saisie rapide</p>
@@ -691,7 +717,7 @@ function SaisieRapide({
                     onClick={() => setTaux(r)}
                     className={clsx(
                       'num h-full flex-1 whitespace-nowrap rounded-md px-2.5 text-[13px] font-semibold transition-colors',
-                      taux === r ? 'bg-brand-900 text-white' : 'text-ink-soft hover:bg-paper',
+                      taux === r ? 'bg-brand-600 text-white dark:bg-brand-900' : 'text-ink-soft hover:bg-paper',
                     )}
                     aria-pressed={taux === r}
                   >
@@ -705,7 +731,7 @@ function SaisieRapide({
             </Field>
           </>
         )}
-        <button type="button" className="btn btn-gold h-10" disabled={montant <= 0} onClick={fill}>
+        <button type="button" className="btn btn-accent h-10" disabled={montant <= 0} onClick={fill}>
           <Wand2 className="size-4" /> Remplir les lignes
         </button>
       </div>
@@ -811,13 +837,13 @@ function Folio({
         <div className="overflow-x-auto">
           <table className="w-full min-w-[720px] text-sm">
             <thead>
-              <tr className="text-left text-[11.5px] font-bold uppercase tracking-[0.06em] text-muted">
-                <th className="border-b border-line bg-paper px-4 py-2 pl-5">N°</th>
-                <th className="border-b border-line bg-paper px-4 py-2">Date</th>
-                <th className="border-b border-line bg-paper px-4 py-2">Pièce</th>
-                <th className="border-b border-line bg-paper px-4 py-2">Libellé</th>
-                <th className="border-b border-line bg-paper px-4 py-2 text-right">Débit</th>
-                <th className="border-b border-line bg-paper px-4 py-2 text-right">Crédit</th>
+              <tr className="text-left text-[13px] font-semibold text-brand-800">
+                <th className="border-b border-line bg-brand-100 px-4 py-2 pl-5">N°</th>
+                <th className="border-b border-line bg-brand-100 px-4 py-2">Date</th>
+                <th className="border-b border-line bg-brand-100 px-4 py-2">Pièce</th>
+                <th className="border-b border-line bg-brand-100 px-4 py-2">Libellé</th>
+                <th className="border-b border-line bg-brand-100 px-4 py-2 text-right">Débit</th>
+                <th className="border-b border-line bg-brand-100 px-4 py-2 text-right">Crédit</th>
               </tr>
             </thead>
             <tbody>
@@ -829,7 +855,7 @@ function Folio({
                     onClick={() => onOpen(e.id)}
                     className={clsx(
                       'cursor-pointer transition-colors',
-                      e.id === selectedId ? 'bg-brand-50 shadow-[inset_3px_0_0_var(--color-gold-500)]' : 'hover:bg-brand-50/60',
+                      e.id === selectedId ? 'bg-brand-50 shadow-[inset_3px_0_0_var(--color-accent-500)]' : 'hover:bg-brand-50/60',
                     )}
                   >
                     <td className="border-b border-line/70 px-4 py-2.5 pl-5">
@@ -853,7 +879,7 @@ function Folio({
             </tbody>
             <tfoot>
               <tr className="font-bold">
-                <td colSpan={4} className="px-4 py-3 pl-5 text-right text-[12.5px] uppercase tracking-wide text-muted">
+                <td colSpan={4} className="px-4 py-3 pl-5 text-right text-[13px] text-muted">
                   Total du mois
                 </td>
                 <td className="num px-4 py-3 text-right">{formatMontant(total.debit)}</td>
