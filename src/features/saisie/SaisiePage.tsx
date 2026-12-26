@@ -643,7 +643,7 @@ function SaisieRapide({
         )}
       </div>
 
-      <div className={clsx('grid items-end gap-3', isPayment ? 'md:grid-cols-[1fr_11rem_auto]' : 'md:grid-cols-[1fr_10rem_auto_12rem_auto]')}>
+      <div className={clsx('grid items-end gap-3', isPayment ? 'md:grid-cols-[1fr_11rem_auto]' : 'sm:grid-cols-2 2xl:grid-cols-[1fr_10rem_auto_12rem_auto]')}>
         <Field label={kind === 'client' ? 'Client' : 'Fournisseur'}>
           <div className="flex gap-1.5">
             <select className="input cursor-pointer" value={tiersId} onChange={(e) => setTiersId(e.target.value)}>
@@ -690,7 +690,7 @@ function SaisieRapide({
                     type="button"
                     onClick={() => setTaux(r)}
                     className={clsx(
-                      'num h-full rounded-md px-2.5 text-[13px] font-semibold transition-colors',
+                      'num h-full flex-1 whitespace-nowrap rounded-md px-2.5 text-[13px] font-semibold transition-colors',
                       taux === r ? 'bg-brand-900 text-white' : 'text-ink-soft hover:bg-paper',
                     )}
                     aria-pressed={taux === r}
