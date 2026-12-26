@@ -62,7 +62,7 @@ export default function DashboardPage() {
     },
     {
       title: 'Saisissez votre première écriture',
-      text: 'Tiers, montant TTC, taux de TVA : Raqib génère les lignes.',
+      text: 'Tiers, montant HT, taux de TVA : Raqib génère les lignes.',
       to: '/app/saisie',
       cta: 'Saisir',
       done: hasEntries,

@@ -109,14 +109,21 @@ describe('saisie rapide', () => {
     for (const compte of Object.values(COMPTES)) expect(numeros.has(compte), compte).toBe(true);
   });
 
-  it('splits TTC into HT + TVA + timbre with an exact sum', () => {
-    expect(ventiler(1_191_000, 19, false)).toEqual({ ht: 1_000_840, tva: 190_160, timbre: 0 });
-    const v = ventiler(1_191_000, 19, true);
-    expect(v.timbre).toBe(1_000);
-    expect(v.ht).toBe(1_000_000);
-    expect(v.ht + v.tva + v.timbre).toBe(1_191_000);
-    const odd = ventiler(100_001, 7, false);
-    expect(odd.ht + odd.tva).toBe(100_001);
+  it('adds TVA and timbre to the HT amount', () => {
+    expect(ventiler(1_000_000, 19, false)).toEqual({ ht: 1_000_000, tva: 190_000, timbre: 0, ttc: 1_190_000 });
+    expect(ventiler(1_000_000, 19, true)).toEqual({ ht: 1_000_000, tva: 190_000, timbre: 1_000, ttc: 1_191_000 });
+    expect(ventiler(1_000_000, 13, false).ttc).toBe(1_130_000);
+    expect(ventiler(1_000_000, 7, false).ttc).toBe(1_070_000);
+    expect(ventiler(1_000_000, 0, false)).toEqual({ ht: 1_000_000, tva: 0, timbre: 0, ttc: 1_000_000 });
+  });
+
+  it('rounds TVA to the millime and keeps the HT as typed', () => {
+    expect(ventiler(100_003, 7, false)).toEqual({ ht: 100_003, tva: 7_000, timbre: 0, ttc: 107_003 });
+    expect(ventiler(33_333, 19, false)).toEqual({ ht: 33_333, tva: 6_333, timbre: 0, ttc: 39_666 });
+  });
+
+  it('gives nothing, not even the timbre, without an amount', () => {
+    expect(ventiler(0, 19, true)).toEqual({ ht: 0, tva: 0, timbre: 0, ttc: 0 });
   });
 
   it('builds a balanced purchase', () => {
@@ -124,7 +131,7 @@ describe('saisie rapide', () => {
       journalType: 'achats',
       compteTiers: '40100001',
       compteHT: COMPTES.achats,
-      ttc: 1_191_000,
+      montant: 1_000_000,
       taux: 19,
       timbre: true,
       contrepartie: '',
@@ -145,7 +152,7 @@ describe('saisie rapide', () => {
       journalType: 'ventes',
       compteTiers: '41100001',
       compteHT: COMPTES.ventes,
-      ttc: 500_000,
+      montant: 500_000,
       taux: 0,
       timbre: false,
       contrepartie: '',
@@ -157,7 +164,7 @@ describe('saisie rapide', () => {
   });
 
   it('builds bank receipts and payments', () => {
-    const base = { journalType: 'banque' as const, compteHT: '', taux: 0 as const, timbre: false, contrepartie: '53200000', libelle: 'Virement', ttc: 50_000 };
+    const base = { journalType: 'banque' as const, compteHT: '', taux: 0 as const, timbre: false, contrepartie: '53200000', libelle: 'Virement', montant: 50_000 };
     expect(genererLignes({ ...base, compteTiers: '41100001', encaissement: true })[0]).toMatchObject({ compte: '53200000', debit: 50_000 });
     expect(genererLignes({ ...base, compteTiers: '40100001', encaissement: false })[0]).toMatchObject({ compte: '40100001', debit: 50_000 });
   });

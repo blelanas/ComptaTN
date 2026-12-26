@@ -560,7 +560,7 @@ function Equilibre({ ecart, total }: { ecart: Millimes; total: Millimes }) {
 // ───────────────────────────── Quick entry ─────────────────────────────
 
 /**
- * Three fields → the lines. Achats / ventes: tiers + TTC + taux de TVA (+ timbre).
+ * Three fields → the lines. Achats / ventes: tiers + HT + taux de TVA (+ timbre).
  * Banque / caisse: tiers + montant, encaissement or décaissement.
  */
 function SaisieRapide({
@@ -577,7 +577,7 @@ function SaisieRapide({
   const [encaissement, setEncaissement] = useState(true);
   const kind: Tiers['type'] = isPayment ? (encaissement ? 'client' : 'fournisseur') : journal.type === 'ventes' ? 'client' : 'fournisseur';
   const [tiersId, setTiersId] = useState('');
-  const [ttc, setTtc] = useState<Millimes>(0);
+  const [montant, setMontant] = useState<Millimes>(0);
   const [taux, setTaux] = useState<TauxTva>(19);
   const [timbre, setTimbre] = useState(journal.type === 'ventes');
   const [compteHT, setCompteHT] = useState(journal.type === 'ventes' ? COMPTES.ventes : COMPTES.achats);
@@ -586,17 +586,17 @@ function SaisieRapide({
   const choices = tiers.filter((t) => t.type === kind && t.actif);
   const chosen = choices.find((t) => t.id === tiersId);
   const compteTiers = chosen?.compte ?? (kind === 'client' ? COMPTES.clients : COMPTES.fournisseurs);
-  const v = ventiler(ttc, taux, timbre);
+  const v = ventiler(montant, taux, timbre);
 
   const fill = () => {
-    if (ttc <= 0) return;
+    if (montant <= 0) return;
     const lib = libelle.trim() || [isPayment ? (encaissement ? 'Encaissement' : 'Règlement') : 'Facture', chosen?.nom].filter(Boolean).join(' ');
     onFill(
       genererLignes({
         journalType: journal.type,
         compteTiers,
         compteHT,
-        ttc,
+        montant,
         taux,
         timbre,
         contrepartie: journal.contrepartie,
@@ -615,7 +615,7 @@ function SaisieRapide({
         </span>
         <p className="text-sm font-bold">Saisie rapide</p>
         <p className="text-xs text-muted">
-          {isPayment ? 'Tiers + montant : les deux lignes sont créées.' : 'Tiers + montant TTC + taux de TVA : HT, TVA et timbre sont calculés.'}
+          {isPayment ? 'Tiers + montant : les deux lignes sont créées.' : 'Tapez le montant hors taxe, choisissez la TVA : le total TTC est calculé.'}
         </p>
         {isPayment && (
           <div className="ml-auto flex rounded-lg bg-surface p-0.5 text-[13px] shadow-card">
@@ -665,11 +665,11 @@ function SaisieRapide({
             </button>
           </div>
         </Field>
-        <Field label={isPayment ? 'Montant' : 'Montant TTC'}>
+        <Field label={isPayment ? 'Montant' : 'Montant HT'}>
           <MontantInput
-            value={ttc}
-            onChange={setTtc}
-            ariaLabel={isPayment ? 'Montant' : 'Montant TTC'}
+            value={montant}
+            onChange={setMontant}
+            ariaLabel={isPayment ? 'Montant' : 'Montant HT'}
             placeholder="0,000"
             onKeyDown={(e) => {
               if (e.key === 'Enter' && !e.ctrlKey) {
@@ -705,7 +705,7 @@ function SaisieRapide({
             </Field>
           </>
         )}
-        <button type="button" className="btn btn-gold h-10" disabled={ttc <= 0} onClick={fill}>
+        <button type="button" className="btn btn-gold h-10" disabled={montant <= 0} onClick={fill}>
           <Wand2 className="size-4" /> Remplir les lignes
         </button>
       </div>
@@ -716,7 +716,7 @@ function SaisieRapide({
             <input type="checkbox" className="size-4 accent-[var(--color-brand-600)]" checked={timbre} onChange={(e) => setTimbre(e.target.checked)} />
             Droit de timbre (1,000 TND)
           </label>
-          {ttc > 0 && (
+          {montant > 0 && (
             <span className="num text-muted">
               HT <strong className="text-ink">{formatMontant(v.ht)}</strong> · TVA {taux} %{' '}
               <strong className="text-ink">{formatMontant(v.tva)}</strong>
@@ -725,7 +725,8 @@ function SaisieRapide({
                   {' '}
                   · Timbre <strong className="text-ink">{formatMontant(v.timbre)}</strong>
                 </>
-              )}
+              )}{' '}
+              · Total TTC <strong className="text-ink">{formatMontant(v.ttc)}</strong>
             </span>
           )}
         </div>

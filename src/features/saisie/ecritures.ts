@@ -267,9 +267,10 @@ export interface SaisieRapide {
   compteTiers: string;
   /** Sales or purchase account (60700000, 70700000…). */
   compteHT: string;
-  ttc: Millimes;
+  /** Invoices: amount before tax (HT). Payments: amount received or paid. */
+  montant: Millimes;
   taux: TauxTva;
-  /** Adds the 1 TND droit de timbre (included in the TTC amount). */
+  /** Adds the 1 TND droit de timbre to the total. */
   timbre: boolean;
   /** Bank or cash account for payments (BQ / CAI journals). */
   contrepartie: string;
@@ -282,14 +283,15 @@ export interface Ventilation {
   ht: Millimes;
   tva: Millimes;
   timbre: Millimes;
+  ttc: Millimes;
 }
 
-/** TTC → HT, TVA, timbre. HT is rounded to the millime and TVA takes the rest, so the sum is exact. */
-export function ventiler(ttc: Millimes, taux: TauxTva, timbre: boolean): Ventilation {
+/** HT → TVA (rounded to the millime), timbre and total TTC. */
+export function ventiler(ht: Millimes, taux: TauxTva, timbre: boolean): Ventilation {
+  if (ht <= 0) return { ht: 0, tva: 0, timbre: 0, ttc: 0 };
+  const tva = arrondi((ht * taux) / 100);
   const t = timbre ? DROIT_DE_TIMBRE : 0;
-  const base = Math.max(0, ttc - t);
-  const ht = arrondi((base * 100) / (100 + taux));
-  return { ht, tva: base - ht, timbre: t };
+  return { ht, tva, timbre: t, ttc: ht + tva + t };
 }
 
 /**
@@ -301,16 +303,16 @@ export function ventiler(ttc: Millimes, taux: TauxTva, timbre: boolean): Ventila
 export function genererLignes(s: SaisieRapide): LigneEcriture[] {
   const lib = s.libelle.trim();
   const line = (compte: string, debit: Millimes, credit: Millimes): LigneEcriture => ({ compte, libelle: lib, debit, credit });
-  if (s.ttc <= 0) return [];
+  if (s.montant <= 0) return [];
   if (s.journalType === 'banque' || s.journalType === 'caisse') {
     return s.encaissement
-      ? [line(s.contrepartie, s.ttc, 0), line(s.compteTiers, 0, s.ttc)]
-      : [line(s.compteTiers, s.ttc, 0), line(s.contrepartie, 0, s.ttc)];
+      ? [line(s.contrepartie, s.montant, 0), line(s.compteTiers, 0, s.montant)]
+      : [line(s.compteTiers, s.montant, 0), line(s.contrepartie, 0, s.montant)];
   }
-  const v = ventiler(s.ttc, s.taux, s.timbre);
+  const v = ventiler(s.montant, s.taux, s.timbre);
   if (s.journalType === 'ventes') {
     return [
-      line(s.compteTiers, s.ttc, 0),
+      line(s.compteTiers, v.ttc, 0),
       line(s.compteHT, 0, v.ht),
       ...(v.tva ? [line(COMPTES.tvaCollectee, 0, v.tva)] : []),
       ...(v.timbre ? [line(COMPTES.timbreCollecte, 0, v.timbre)] : []),
@@ -320,7 +322,7 @@ export function genererLignes(s: SaisieRapide): LigneEcriture[] {
     line(s.compteHT, v.ht, 0),
     ...(v.tva ? [line(COMPTES.tvaDeductible, v.tva, 0)] : []),
     ...(v.timbre ? [line(COMPTES.timbreCharge, v.timbre, 0)] : []),
-    line(s.compteTiers, 0, s.ttc),
+    line(s.compteTiers, 0, v.ttc),
   ];
 }
 

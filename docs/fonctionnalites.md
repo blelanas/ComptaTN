@@ -67,7 +67,7 @@ Statut : ✅ fait · 🟡 partiel · ⬜ à faire
 |----|----------------|----------|--------|
 | JO-01 | Journaux paramétrables (ACH, VTE, BQ, CAI, OD, AN), compte de contrepartie par défaut | MVP | ✅ |
 | SA-01 | Saisie d’une pièce (lignes débit / crédit, contrôle d’équilibre en direct) | MVP | ✅ |
-| SA-02 | Saisie rapide en 3 champs : tiers + montant TTC + taux de TVA → lignes générées (HT, TVA, timbre) | MVP | ✅ |
+| SA-02 | Saisie rapide en 3 champs : tiers + montant HT + taux de TVA au choix → lignes générées (HT, TVA, timbre, total TTC) | MVP | ✅ |
 | SA-03 | Mode folio (un journal × un mois) entièrement au clavier, autocomplétion des comptes | V1 | ⬜ |
 | SA-04 | Brouillard → validation, numérotation chronologique sans trou | MVP | ✅ |
 | SA-05 | Modèles d’écritures et écritures récurrentes (loyers, abonnements) | V1 | ⬜ |
