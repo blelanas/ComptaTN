@@ -62,7 +62,7 @@ export const NAV: NavEntry[] = [
       description: 'Saisie au kilomètre, journal par journal et mois par mois.',
       upcoming: [
         'Mode folio au clavier (un journal × un mois)',
-        'Saisie rapide en 3 champs : tiers, montant TTC, taux de TVA',
+        'Saisie rapide en 3 champs : tiers, montant HT, taux de TVA',
         'Brouillons, validation et numérotation chronologique',
       ],
     },
