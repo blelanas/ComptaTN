@@ -88,8 +88,7 @@ export function ThemeToggle({ className, onDark = false }: { className?: string;
       <Sun
         className={clsx(
           'absolute size-[18px] transition-all duration-500',
-          !onDark && 'text-accent-600',
-          dark ? 'rotate-90 scale-0 opacity-0' : 'rotate-0 scale-100 opacity-100',
+          dark ? 'rotate-90 scale-0 opacity-0' : clsx('rotate-0 scale-100 opacity-100', !onDark && 'text-accent-600'),
         )}
       />
       <Moon

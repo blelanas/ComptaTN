@@ -1,5 +1,5 @@
 import clsx from 'clsx';
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type ElementType, type ReactNode } from 'react';
 
 const reducedMotion = () =>
   typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
@@ -28,6 +28,26 @@ export function useInView<T extends Element>(rootMargin = '0px 0px -12% 0px') {
     return () => observer.disconnect();
   }, [inView, rootMargin]);
   return [ref, inView] as const;
+}
+
+/** Fades and lifts its content in when it scrolls into view. */
+export function Reveal({
+  children,
+  delay = 0,
+  as: Tag = 'div',
+  className,
+}: {
+  children: ReactNode;
+  delay?: number;
+  as?: ElementType;
+  className?: string;
+}) {
+  const [ref, inView] = useInView<HTMLElement>();
+  return (
+    <Tag ref={ref} className={clsx('reveal', inView && 'is-visible', className)} style={{ '--d': `${delay}ms` } as CSSProperties}>
+      {children}
+    </Tag>
+  );
 }
 
 /** Counts from 0 to `value` once visible. */

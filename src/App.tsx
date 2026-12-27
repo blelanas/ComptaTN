@@ -45,7 +45,8 @@ function StartDemo() {
 export default function App() {
   return (
     <Routes>
-      <Route path="/" element={<LandingPage />} />
+      {/* .site: the landing page has its own colours and fonts (src/site.css). */}
+      <Route path="/" element={<div className="site"><LandingPage /></div>} />
       <Route element={<SessionLayout />}>
         <Route path="/connexion" element={<AuthPage mode="connexion" />} />
         <Route path="/inscription" element={<AuthPage mode="inscription" />} />

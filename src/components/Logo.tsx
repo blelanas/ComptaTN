@@ -11,8 +11,8 @@ import clsx from 'clsx';
 const CURVE = '#7CC8FF';
 
 export function LogoMark({ className, tone = 'color' }: { className?: string; tone?: 'color' | 'light' }) {
-  // In dark mode the indigo R turns white so it stays visible.
-  const ink = tone === 'light' ? 'fill-white' : 'fill-brand-950 dark:fill-white';
+  // Colours in index.css (app) and site.css (landing page); the R turns white in dark mode.
+  const ink = tone === 'light' ? 'fill-white' : 'fill-[var(--logo-ink)]';
   return (
     <svg viewBox="0 0 44 37" className={clsx('shrink-0', className)} aria-hidden="true">
       <g className={ink}>
@@ -29,8 +29,7 @@ export function LogoMark({ className, tone = 'color' }: { className?: string; to
       </g>
       {/* Curve */}
       <path
-        fill={tone === 'light' ? CURVE : 'currentColor'}
-        className="text-brand-500 dark:text-accent-500"
+        fill={tone === 'light' ? CURVE : 'var(--logo-curve)'}
         d="M0.2 36.8C5 29.5 16 27 24 24.4 33 21.5 42 15 43.5 4.5 42.6 14.5 35 21.5 25 25.6 16 29.2 6 30.5 0.2 36.8Z"
       />
     </svg>

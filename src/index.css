@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "./site.css";
 
 /* ───────────────────────── Raqib design tokens ─────────────────────────
    Deep indigo for the frame and the structure, sky blue as the accent (the
@@ -43,6 +44,15 @@
   --color-accent-600: #0b6cad;
   --color-accent-700: #09578c;
 
+  /* Landing page only (src/site.css). */
+  --color-gold-50: #fbf6e9;
+  --color-gold-100: #f5e8c4;
+  --color-gold-200: #ebd08a;
+  --color-gold-400: #ddb04a;
+  --color-gold-500: #d4a12e;
+  --color-gold-600: #b5861f;
+  --color-gold-700: #8a6516;
+
   --color-success-50: #e2f3e9;
   --color-success-600: #17693f;
   --color-danger-50: #fdeef0;
@@ -52,6 +62,16 @@
 
   --shadow-card: 0 1px 2px rgb(23 18 63 / 0.04);
   --shadow-pop: 0 16px 36px -10px rgb(23 18 63 / 0.28), 0 2px 6px rgb(23 18 63 / 0.06);
+}
+
+/* The logo: an indigo R and curve on light pages, white and sky blue in the dark. */
+:root {
+  --logo-ink: var(--color-brand-950);
+  --logo-curve: var(--color-brand-500);
+}
+:root.dark {
+  --logo-ink: #ffffff;
+  --logo-curve: var(--color-accent-500);
 }
 
 /* `dark:` utilities follow the .dark class on <html> (set by src/lib/theme.tsx). */
