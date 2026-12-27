@@ -14,11 +14,22 @@ import { useTheme } from '@/lib/theme';
 const ITEM =
   'flex min-h-11 w-full items-center justify-between gap-3 rounded-lg px-3 text-left text-[15px] hover:bg-brand-50 focus-visible:bg-brand-50 focus-visible:outline-none';
 
-function Entree({ entry, onCommande, onDone }: { entry: MenuEntry; onCommande: (c: Commande) => void; onDone: () => void }) {
+function Entree({
+  entry,
+  onCommande,
+  onDone,
+  role,
+}: {
+  entry: MenuEntry;
+  onCommande: (c: Commande) => void;
+  onDone: () => void;
+  /** Only inside a real dropdown menu. */
+  role?: 'menuitem';
+}) {
   const cls = clsx(ITEM, entry.soon ? 'text-muted' : 'font-medium text-ink');
   if (entry.to) {
     return (
-      <Link role="menuitem" to={entry.to} className={cls} onClick={onDone}>
+      <Link role={role} to={entry.to} className={cls} onClick={onDone}>
         {entry.label}
         {entry.soon && <span className="text-[13px] text-faint">bientôt</span>}
       </Link>
@@ -26,7 +37,7 @@ function Entree({ entry, onCommande, onDone }: { entry: MenuEntry; onCommande: (
   }
   return (
     <button
-      role="menuitem"
+      role={role}
       type="button"
       className={cls}
       onClick={() => {
@@ -47,7 +58,7 @@ function Menus({ onCommande }: { onCommande: (c: Commande) => void }) {
   const focusItem = (which: 'first' | 'last' | 1 | -1) => {
     const items = [...(ref.current?.querySelectorAll<HTMLElement>('[role=menuitem]') ?? [])];
     const at = items.indexOf(document.activeElement as HTMLElement);
-    const i = which === 'first' ? 0 : which === 'last' ? items.length - 1 : (at + which + items.length) % items.length;
+    const i = which === 'first' ? 0 : which === 'last' || (which === -1 && at < 0) ? items.length - 1 : (at + which + items.length) % items.length;
     items[i]?.focus();
   };
 
@@ -57,7 +68,7 @@ function Menus({ onCommande }: { onCommande: (c: Commande) => void }) {
       if (open === null) {
         const i = Number((document.activeElement as HTMLElement).dataset.menu ?? 0);
         setOpen(i);
-        setTimeout(() => focusItem('first'), 0);
+        setTimeout(() => focusItem(e.key === 'ArrowDown' ? 'first' : 'last'), 0);
       } else focusItem(e.key === 'ArrowDown' ? 1 : -1);
     } else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
       e.preventDefault();
@@ -90,7 +101,7 @@ function Menus({ onCommande }: { onCommande: (c: Commande) => void }) {
             {open === i && (
               <div role="menu" aria-label={m.label} className="absolute left-0 top-[50px] z-50 w-[268px] rounded-[14px] border border-line bg-surface p-2 text-ink shadow-pop">
                 {m.items.map((entry) => (
-                  <Entree key={entry.label} entry={entry} onCommande={onCommande} onDone={() => setOpen(null)} />
+                  <Entree key={entry.label} role="menuitem" entry={entry} onCommande={onCommande} onDone={() => setOpen(null)} />
                 ))}
               </div>
             )}
@@ -112,14 +123,13 @@ function MenuCompact({ onCommande }: { onCommande: (c: Commande) => void }) {
         type="button"
         className="flex h-11 items-center gap-2 rounded-[10px] px-2.5 text-base font-semibold text-white hover:bg-white/10"
         aria-expanded={open}
-        aria-haspopup="menu"
         onClick={() => setOpen((o) => !o)}
       >
         {open ? <X className="size-5" /> : <Menu className="size-5" />} Menu
       </button>
       {open && (
-        <div
-          role="menu"
+        <nav
+          data-menu-ouvert
           aria-label="Menu principal"
           className="absolute inset-x-2 top-[56px] z-50 max-h-[calc(100dvh-72px)] overflow-y-auto rounded-[14px] border border-line bg-surface p-2 text-ink shadow-pop"
         >
@@ -143,7 +153,7 @@ function MenuCompact({ onCommande }: { onCommande: (c: Commande) => void }) {
               )}
             </div>
           ))}
-        </div>
+        </nav>
       )}
     </div>
   );

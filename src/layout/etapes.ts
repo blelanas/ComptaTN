@@ -1,6 +1,9 @@
+import { referenceAccounts } from '@/features/plan-comptable/accounts';
 import { usePlanComptable } from '@/features/plan-comptable/store';
 import { useCompta } from '@/features/saisie/store';
 import { useCompany } from '@/lib/company';
+
+const REFERENCE = new Map(referenceAccounts().map((a) => [a.numero, a.libelle]));
 
 export interface Etape {
   titre: string;
@@ -28,14 +31,14 @@ export function useEtapes(): Etape[] {
       texte: 'Le plan SCE est déjà installé. Ajoutez vos comptes ou importez votre plan.',
       to: '/app/comptabilite/plan-comptable',
       cta: 'Ouvrir le plan',
-      fait: accounts.some((a) => a.origine === 'perso'),
+      fait: accounts.some((a) => a.origine === 'perso' || !a.actif || REFERENCE.get(a.numero) !== a.libelle),
     },
     {
       titre: 'Saisissez votre première pièce',
       texte: 'Tapez le montant hors taxe, choisissez la TVA : les lignes sont remplies.',
       to: '/app/saisie',
       cta: 'Saisir une pièce',
-      fait: ecritures.length > 0,
+      fait: ecritures.length > 0 || company.exercices.length > 1,
     },
     {
       titre: 'Invitez votre équipe',

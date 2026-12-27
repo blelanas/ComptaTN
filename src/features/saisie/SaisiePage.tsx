@@ -22,6 +22,7 @@ import { formatDate, todayIso } from '@/features/societes/model';
 import { TiersModal } from '@/features/tiers/TiersPage';
 import type { Tiers } from '@/features/tiers/model';
 import { usePageActions } from '@/layout/actions';
+import { useShell } from '@/layout/shell';
 import { useCompany } from '@/lib/company';
 import { download } from '@/lib/csv';
 import { errorMessage } from '@/lib/errors';
@@ -89,6 +90,7 @@ function SaisieView() {
   const editId = params.get('id');
   const editing = editId ? ecritures.find((e) => e.id === editId) : undefined;
 
+  const { proteger } = useShell();
   const setParam = (patch: Record<string, string | null>) => {
     const next = new URLSearchParams(params);
     for (const [k, v] of Object.entries(patch)) {
@@ -148,7 +150,7 @@ function SaisieView() {
               key={j.code}
               role="tab"
               aria-selected={j.code === journalCode}
-              onClick={() => setParam({ journal: j.code, id: null })}
+              onClick={() => j.code !== journalCode && proteger(() => setParam({ journal: j.code, id: null }))}
               className={clsx(
                 'flex items-center gap-2 rounded-xl border px-2 py-1.5 text-sm font-semibold transition-all',
                 j.code === journalCode
@@ -167,7 +169,10 @@ function SaisieView() {
           <select
             className="input h-10 w-44 cursor-pointer font-semibold"
             value={moisCourant}
-            onChange={(e) => setParam({ mois: e.target.value, id: null })}
+            onChange={(e) => {
+              const choix = e.target.value;
+              proteger(() => setParam({ mois: choix, id: null }));
+            }}
           >
             {mois.map((m) => (
               <option key={m} value={m}>
@@ -192,7 +197,7 @@ function SaisieView() {
         />
       )}
 
-      <Folio journal={journal} mois={moisCourant} ecritures={folio} selectedId={editing?.id} onOpen={(id) => setParam({ id })} />
+      <Folio journal={journal} mois={moisCourant} ecritures={folio} selectedId={editing?.id} onOpen={(id) => id !== editId && proteger(() => setParam({ id }))} />
     </>
   );
 }
@@ -232,6 +237,9 @@ function EcritureForm({
   const [confirmDelete, setConfirmDelete] = useState(false);
   /** Changes after each new entry, to empty the quick-entry fields. */
   const [rapideKey, setRapideKey] = useState(0);
+  /** An amount is typed in the quick entry: leaving would lose it. */
+  const [rapide, setRapide] = useState(false);
+  const { proteger } = useShell();
   const pieceRef = useRef<HTMLInputElement>(null);
   const pickers = useRef<(AccountPickerHandle | null)[]>([]);
   const amounts = useRef<(HTMLInputElement | null)[]>([]);
@@ -313,10 +321,10 @@ function EcritureForm({
   const vide = !draft.piece.trim() && !draft.libelle.trim() && draft.lignes.every(isEmptyLigne);
   const modifie =
     !locked &&
-    (editing
+    (rapide || (editing
       ? JSON.stringify([draft.date, draft.piece, draft.libelle, draft.lignes]) !==
         JSON.stringify([editing.date, editing.piece, editing.libelle, editing.lignes.map((l) => ({ ...l }))])
-      : !vide);
+      : !vide));
   usePageActions({
     ajouter: editing
       ? { run: onDone, titre: 'Saisir une nouvelle pièce', inactif: modifie }
@@ -366,7 +374,7 @@ function EcritureForm({
           <Badge tone={locked ? 'success' : 'warning'}>{locked ? 'Validée' : 'Brouillard'}</Badge>
         )}
         {editing && (
-          <button className="btn btn-ghost ml-auto h-8 px-2.5 text-[13px]" onClick={onDone}>
+          <button className="btn btn-ghost ml-auto h-8 px-2.5 text-[13px]" onClick={() => proteger(onDone)}>
             <X className="size-3.5" /> Fermer
           </button>
         )}
@@ -414,6 +422,7 @@ function EcritureForm({
 
       {!locked && saisieRapideDisponible(journal.type) && (
         <SaisieRapide
+          onSaisie={setRapide}
           key={rapideKey}
           journal={journal}
           libelle={draft.libelle}
@@ -593,7 +602,10 @@ function SaisieRapide({
   journal,
   libelle,
   onFill,
+  onSaisie,
 }: {
+  /** Tells whether an amount is typed here. */
+  onSaisie: (enCours: boolean) => void;
   journal: Journal;
   libelle: string;
   onFill: (lignes: LigneEcriture[], libelle: string) => void;
@@ -608,6 +620,7 @@ function SaisieRapide({
   const [timbre, setTimbre] = useState(journal.type === 'ventes');
   const [compteHT, setCompteHT] = useState(journal.type === 'ventes' ? COMPTES.ventes : COMPTES.achats);
   const [creating, setCreating] = useState(false);
+  useEffect(() => onSaisie(montant > 0), [montant, onSaisie]);
 
   const choices = tiers.filter((t) => t.type === kind && t.actif);
   const chosen = choices.find((t) => t.id === tiersId);

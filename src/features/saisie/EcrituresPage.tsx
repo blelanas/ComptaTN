@@ -251,6 +251,12 @@ function EcrituresView() {
                         onClick={(ev) => {
                           if (!(ev.target as HTMLElement).closest('button, input')) setLigne((l) => (l === e.id ? null : e.id));
                         }}
+                        tabIndex={0}
+                        onKeyDown={(ev) => {
+                          if (ev.target !== ev.currentTarget || (ev.key !== 'Enter' && ev.key !== ' ')) return;
+                          ev.preventDefault();
+                          setLigne((l) => (l === e.id ? null : e.id));
+                        }}
                         onDoubleClick={() => ouvrir(e)}
                         className={clsx(
                           'group cursor-pointer transition-colors',

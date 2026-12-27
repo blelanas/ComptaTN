@@ -49,7 +49,10 @@ export function ActionsPanel({ etats, onRun }: { etats: Record<BoutonId, EtatBou
               <b.icon className={clsx('size-5', e.actif ? 'text-brand-600' : 'opacity-60')} strokeWidth={1.9} />
               {e.point && <span className="absolute -right-1 -top-1 size-2.5 rounded-full bg-accent-500 ring-2 ring-surface" />}
             </span>
-            <span className="flex-1 text-left">{b.label}</span>
+            <span className="flex-1 text-left">
+              {b.label}
+              {e.point && <span className="sr-only"> (une note existe)</span>}
+            </span>
             <span className="hidden text-[13px] font-medium text-muted xl:inline">{b.touche}</span>
           </button>
         );

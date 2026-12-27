@@ -173,6 +173,12 @@ function TiersView() {
                       key={t.id}
                       aria-selected={choisi === t.id}
                       onClick={() => setChoisi((c) => (c === t.id ? null : t.id))}
+                      tabIndex={0}
+                      onKeyDown={(ev) => {
+                        if (ev.target !== ev.currentTarget || (ev.key !== 'Enter' && ev.key !== ' ')) return;
+                        ev.preventDefault();
+                        setChoisi((c) => (c === t.id ? null : t.id));
+                      }}
                       onDoubleClick={() => setModal({ mode: 'edit', tiers: t })}
                       className={clsx(
                         'group cursor-pointer transition-colors',

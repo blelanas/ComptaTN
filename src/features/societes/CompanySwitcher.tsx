@@ -3,6 +3,7 @@ import { Check, ChevronDown, Plus, Settings } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Modal, useToast } from '@/components/ui';
 import { useFermeture } from '@/components/useFermeture';
+import { useShell } from '@/layout/shell';
 import { useCompany } from '@/lib/company';
 import { InvitationCard } from './InvitationCard';
 import { formatDate, sortExercices } from './model';
@@ -26,6 +27,7 @@ export function CompanySwitcher({
 }) {
   const { companies, company, switchCompany, invitations, exercice, setExercice } = useCompany();
   const ref = useFermeture(open, () => setOpen(false));
+  const { proteger } = useShell();
   const navigate = useNavigate();
   const toast = useToast();
 
@@ -67,12 +69,13 @@ export function CompanySwitcher({
                     c.id === company.id && 'bg-brand-50',
                   )}
                   onClick={() => {
-                    switchCompany(c.id);
                     setOpen(false);
-                    if (c.id !== company.id) {
+                    if (c.id === company.id) return;
+                    proteger(() => {
+                      switchCompany(c.id);
                       navigate('/app');
                       toast(`Société : ${c.raisonSociale}`);
-                    }
+                    });
                   }}
                 >
                   <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-brand-950 text-xs font-bold text-accent-500">
@@ -107,8 +110,8 @@ export function CompanySwitcher({
                       : 'border-line-strong hover:bg-brand-50',
                   )}
                   onClick={() => {
-                    setExercice(ex.annee);
                     setOpen(false);
+                    if (ex.annee !== exercice.annee) proteger(() => setExercice(ex.annee));
                   }}
                 >
                   {ex.annee}
@@ -124,7 +127,7 @@ export function CompanySwitcher({
               className="flex min-h-11 w-full items-center gap-2.5 rounded-lg px-2 text-[15px] font-semibold text-brand-700 hover:bg-brand-50"
               onClick={() => {
                 setOpen(false);
-                setCreating(true);
+                proteger(() => setCreating(true));
               }}
             >
               <Plus className="size-[18px]" /> Nouvelle société

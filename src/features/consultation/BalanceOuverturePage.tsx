@@ -90,7 +90,7 @@ function Editeur({ journalCode, cible, autres }: { journalCode: string; cible: E
   const [info, setInfo] = useState<{ tone: 'brand' | 'warning'; text: string } | null>(null);
   const [rejets, setRejets] = useState<LigneImport[]>([]);
   const [confirm, setConfirm] = useState<null | 'report' | 'supprimer'>(null);
-  const [initiales] = useState(() => JSON.stringify(cible?.lignes ?? []));
+  const [initiales, setInitiales] = useState(() => JSON.stringify(cible?.lignes ?? []));
 
   const precedent = exercicePrecedent(exercice, company.exercices);
   const verrouillee = cible?.statut === 'validee';
@@ -173,6 +173,7 @@ function Editeur({ journalCode, cible, autres }: { journalCode: string; cible: E
     setBusy(true);
     try {
       const saved = await saveEcriture(draft, cible, valider);
+      setInitiales(JSON.stringify(remplies));
       toast(saved.statut === 'validee' ? `Balance d’ouverture validée · n° ${saved.numero}` : 'Balance d’ouverture enregistrée en brouillard');
     } catch (e) {
       toast(errorMessage(e), 'danger');
@@ -205,10 +206,10 @@ function Editeur({ journalCode, cible, autres }: { journalCode: string; cible: E
     ajouter: verrouillee
       ? { run: () => {}, titre: figee, inactif: true }
       : { run: () => setLignes((ls) => [...ls, emptyLigne()]), titre: 'Ajouter une ligne' },
-    supprimer: cible && !verrouillee && { run: () => setConfirm('supprimer'), titre: 'Supprimer la balance d’ouverture' },
+    supprimer: cible && !verrouillee && { run: () => setConfirm('supprimer'), titre: 'Supprimer la balance d’ouverture', inactif: busy },
     importer: verrouillee
       ? { run: () => {}, titre: figee, inactif: true }
-      : { run: () => fileRef.current?.click(), titre: 'Importer un fichier CSV : compte ; débit ; crédit' },
+      : { run: () => fileRef.current?.click(), titre: 'Importer un fichier CSV : compte ; débit ; crédit', inactif: busy },
     exporter: remplies.length > 0 && { run: exporter, titre: 'Exporter la balance d’ouverture pour Excel' },
     modifie: !verrouillee && JSON.stringify(remplies) !== initiales,
   });

@@ -94,6 +94,14 @@ export function runPageAction(id: ActionId): boolean {
   return true;
 }
 
+/** True while something typed on the page is not saved. */
+export const estModifie = () => visibles.modifie;
+
+/** Forgets an action asked for another page, once the user is somewhere else. */
+export function annulerDemande(saufPour?: string) {
+  if (attente && attente.path !== saufPour) attente = null;
+}
+
 /** Runs an action of another page as soon as that page is shown (the caller navigates). */
 export function demanderAction(path: string, id: ActionId) {
   attente = { path, id };

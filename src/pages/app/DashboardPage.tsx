@@ -71,7 +71,7 @@ function Resultat() {
   const s = (...prefixes: string[]) => soldeDesComptes(soldes, prefixes);
   const produits = -s('7');
   const charges = s('6');
-  const tva = -s('4365') - s('4366');
+  const tva = -s('4365', '4366', '4367', '4368');
   const max = Math.max(produits, charges, 1);
   const montant = (v: number) => (vide ? '—' : formatMontant(v));
 
@@ -122,8 +122,9 @@ function Resultat() {
 }
 
 function DernieresPieces() {
-  const { ecritures } = useCompta();
-  const last = [...ecritures].sort((a, b) => b.date.localeCompare(a.date) || (b.creeLe ?? '').localeCompare(a.creeLe ?? '')).slice(0, 6);
+  const { ecritures, status } = useCompta();
+  const pret = status === 'ready';
+  const last = (pret ? [...ecritures] : []).sort((a, b) => b.date.localeCompare(a.date) || (b.creeLe ?? '').localeCompare(a.creeLe ?? '')).slice(0, 6);
   return (
     <section className="rounded-[18px] border border-line bg-surface px-[22px] pb-3 pt-5">
       <div className="mb-1 flex items-center justify-between gap-3">
@@ -134,7 +135,9 @@ function DernieresPieces() {
           </Link>
         )}
       </div>
-      {last.length === 0 ? (
+      {!pret ? (
+        <p className="py-8 text-center text-muted">{status === 'error' ? 'Les pièces n’ont pas pu être chargées.' : 'Chargement…'}</p>
+      ) : last.length === 0 ? (
         <div className="py-8 text-center">
           <p className="text-muted">Aucune pièce pour cet exercice.</p>
           <Link to="/app/saisie" className="btn btn-accent mt-4">

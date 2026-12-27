@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Drawer, useToast } from '@/components/ui';
 import { formatDate } from '@/features/societes/model';
 import { useCompany } from '@/lib/company';
@@ -7,7 +7,7 @@ import type { Note } from '@/lib/repository';
 import { useCurrentUser } from '@/lib/session';
 
 /** « /app/comptabilite/balance » → « comptabilite-balance » (one note per page). */
-export const cleNote = (path: string) => path.replace(/^\/app\/?/, '').replace(/\//g, '-') || 'accueil';
+export const cleNote = (path: string) => path.replace(/\/+$/, '').replace(/^\/app\/?/, '').replace(/\//g, '-') || 'accueil';
 
 /** Notes of the current company, by page. */
 export function useNotes() {
@@ -15,12 +15,16 @@ export function useNotes() {
   const { company, dataVersion } = useCompany();
   const [state, setState] = useState<{ id: string; notes: Record<string, Note>; error: string | null } | null>(null);
 
+  const demande = useRef(0);
+
   const charger = useCallback(async () => {
+    // Only the latest request counts: a slow old answer is ignored.
+    const n = ++demande.current;
     try {
       const notes = await repo.loadNotes(company.id);
-      setState({ id: company.id, notes, error: null });
+      if (n === demande.current) setState({ id: company.id, notes, error: null });
     } catch (e) {
-      setState({ id: company.id, notes: {}, error: errorMessage(e) });
+      if (n === demande.current) setState({ id: company.id, notes: {}, error: errorMessage(e) });
     }
   }, [repo, company.id]);
 
@@ -45,7 +49,7 @@ export function useNotes() {
     [repo, company.id],
   );
 
-  return { notes: current?.notes ?? {}, pret: current !== null, erreur: current?.error ?? null, charger, enregistrer };
+  return { societe: company.id, notes: current?.notes ?? {}, pret: current !== null, erreur: current?.error ?? null, charger, enregistrer };
 }
 
 export function NotesDrawer({
@@ -69,7 +73,8 @@ export function NotesDrawer({
   const valeur = texte ?? note?.texte ?? '';
   const modifiee = texte !== null && texte.trim() !== (note?.texte ?? '');
 
-  useEffect(() => setTexte(null), [open, cle]);
+  // A text started for one company or page never follows to another.
+  useEffect(() => setTexte(null), [open, cle, notes.societe]);
 
   const save = async () => {
     if (!modifiee) return onClose();

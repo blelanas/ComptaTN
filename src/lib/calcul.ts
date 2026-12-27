@@ -2,10 +2,15 @@
  * Calculator: evaluates « 1000 + 19 % » or « (250,5 - 20) × 3 ».
  * A percentage after + or − applies to what is on its left, as on a desk calculator.
  */
+/** Beyond this the thousandths are no longer exact. */
+const MAX = 1e12;
+
 type Token = { t: 'n'; v: number } | { t: 'op'; v: string };
 
 function tokens(input: string): Token[] | null {
-  const s = input.replace(/[×x]/gi, '*').replace(/[÷:]/g, '/').replace(/[−–]/g, '-').replace(/,/g, '.').replace(/\s/g, '');
+  const s = input.replace(/[×x]/gi, '*').replace(/[÷:]/g, '/').replace(/[−–]/g, '-').replace(/\s/g, '')
+    // 1.191,500: the dots only group the thousands.
+    .replace(/\d{1,3}(?:\.\d{3})+(?=,)/g, (n) => n.replace(/\./g, '')).replace(/,/g, '.');
   const out: Token[] = [];
   const re = /(\d+\.?\d*|\.\d+)|([-+*/()%])/y;
   while (re.lastIndex < s.length) {
@@ -34,12 +39,14 @@ export function calculer(input: string): number | null {
       return f && { v: -f.v, pct: f.pct };
     }
     let v: number;
+    let pct = false;
     if (op('(')) {
       i++;
       const inner = somme();
       if (inner === null || !op(')')) return null;
       i++;
-      v = inner;
+      v = inner.v;
+      pct = inner.pct;
     } else {
       const k = list[i];
       if (k?.t !== 'n') return null;
@@ -50,7 +57,7 @@ export function calculer(input: string): number | null {
       i++;
       return { v: v / 100, pct: true };
     }
-    return { v, pct: false };
+    return { v, pct };
   };
 
   const produit = (): { v: number; pct: boolean } | null => {
@@ -64,22 +71,24 @@ export function calculer(input: string): number | null {
     return left;
   };
 
-  const somme = (): number | null => {
+  const somme = (): { v: number; pct: boolean } | null => {
     const first = produit();
     if (!first) return null;
     let total = first.v;
+    let pct = first.pct;
     for (let o = op('+', '-'); o; o = op('+', '-')) {
       i++;
       const right = produit();
       if (!right) return null;
       const v = right.pct ? total * right.v : right.v;
       total = o === '+' ? total + v : total - v;
+      pct = false;
     }
-    return total;
+    return { v: total, pct };
   };
 
   const result = somme();
-  return result === null || i < list.length || !Number.isFinite(result) ? null : result;
+  return result === null || i < list.length || !(Math.abs(result.v) < MAX) ? null : result.v;
 }
 
 /** 1191 → « 1 191,000 » (three decimals, like every amount in Raqib). */

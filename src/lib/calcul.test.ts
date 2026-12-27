@@ -11,16 +11,19 @@ describe('calculer', () => {
 
   it('accepts the French decimal comma and spaces in amounts', () => {
     expect(calculer('1 000,500 + 0,5')).toBe(1001);
+    expect(calculer('1.191,5')).toBe(1191.5);
+    expect(calculer('1.234.567,5 + 0.5')).toBe(1234568);
   });
 
   it('applies a percentage to what is on its left', () => {
     expect(calculer('1000 + 19 %')).toBe(1190);
     expect(calculer('200 - 10%')).toBe(180);
+    expect(calculer('1000 + (19 %)')).toBe(1190);
     expect(calculer('1000 × 19 %')).toBe(190);
   });
 
   it('refuses what cannot be computed', () => {
-    for (const bad of ['', '2 +', '(2 + 3', '2 3)', '5 / 0', 'abc', '1.2.3', '2 (3)']) expect(calculer(bad)).toBeNull();
+    for (const bad of ['', '2 +', '(2 + 3', '2 3)', '5 / 0', 'abc', '1.2.3', '2 (3)', '9'.repeat(22)]) expect(calculer(bad)).toBeNull();
   });
 });
 

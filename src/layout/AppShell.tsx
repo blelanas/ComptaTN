@@ -1,14 +1,14 @@
 import clsx from 'clsx';
 import { X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { Link, Outlet, useBlocker, useLocation, useNavigate } from 'react-router-dom';
 import { ConfirmDialog } from '@/components/ui';
 import { VerifyEmailHint } from '@/features/societes/InvitationCard';
 import { CommandPalette } from '@/layout/CommandPalette';
 import { useCompany } from '@/lib/company';
 import { pageOf, type Commande } from '@/lib/navigation';
 import { useCurrentUser, useSession } from '@/lib/session';
-import { demanderAction, runPageAction, useActionsVisibles, type ActionId } from './actions';
+import { annulerDemande, demanderAction, estModifie, runPageAction, useActionsVisibles, type ActionId } from './actions';
 import { ActionsPanel, BOUTONS, type BoutonId, type EtatBouton } from './ActionsPanel';
 import { Calculatrice, ChoixImport, PremiersPas, RaccourcisClavier } from './Dialogues';
 import { MenuBar } from './MenuBar';
@@ -112,27 +112,38 @@ export default function AppShell() {
   const [dialogue, setDialogue] = useState<Dialogue | null>(null);
   const [societes, setSocietes] = useState(false);
   const [creating, setCreating] = useState(false);
-  const [aFermer, setAFermer] = useState<string | null>(null);
+  /** What to do once the user accepts to lose what is not saved. */
+  const [perte, setPerte] = useState<(() => void) | null>(null);
+  const autorise = useRef(false);
+  // Links, menus and the browser's Back button all go through here.
+  const blocker = useBlocker(
+    ({ currentLocation, nextLocation }) => !autorise.current && estModifie() && currentLocation.pathname !== nextLocation.pathname,
+  );
   const [aside, setAside] = useState<HTMLElement | null>(null);
 
   const page = pageOf(pathname);
   const closeDialogue = useCallback(() => setDialogue(null), []);
 
+  const proteger = useCallback((run: () => void) => {
+    if (estModifie()) setPerte(() => run);
+    else run();
+  }, []);
+
   const executer = useCallback(
     (commande: Commande) => {
       if (commande === 'societes') setSocietes(true);
-      else if (commande === 'nouvelle-societe') setCreating(true);
+      else if (commande === 'nouvelle-societe') proteger(() => setCreating(true));
       else if (commande === 'rechercher') setDialogue('recherche');
       else if (commande === 'importer') setDialogue('import');
-      else if (commande === 'quitter') void signOut().then(() => navigate('/'));
+      else if (commande === 'quitter') proteger(() => void signOut().then(() => navigate('/')));
       else setDialogue(commande);
     },
-    [navigate, signOut],
+    [navigate, proteger, signOut],
   );
-  const shell = useMemo(() => ({ executer, aside }), [executer, aside]);
+  const shell = useMemo(() => ({ executer, proteger, aside }), [executer, proteger, aside]);
 
   const demanderFermeture = (path: string) => {
-    if (path === pathname && visibles.modifie) setAFermer(path);
+    if (path === pathname) proteger(() => fermer(path));
     else fermer(path);
   };
 
@@ -173,7 +184,7 @@ export default function AppShell() {
       const b = BOUTONS.find((x) => x.key && x.key === e.key);
       if (!b) return;
       // A dialog, a menu or a list is open: the key is for it.
-      if (document.querySelector('[role=dialog], [role=menu], [role=listbox]')) return;
+      if (document.querySelector('[role=dialog], [role=menu], [role=listbox], [data-menu-ouvert]')) return;
       if ((b.id === 'fermer' || b.id === 'supprimer') && enSaisie(e.target)) return;
       e.preventDefault();
       lancerRef.current(b.id);
@@ -186,7 +197,19 @@ export default function AppShell() {
   // Braces matter: recent browsers return a promise from scrollTo, which is not a clean-up.
   useEffect(() => {
     window.scrollTo(0, 0);
+    autorise.current = false;
+    annulerDemande(pathname);
   }, [pathname]);
+
+  // Closing or reloading the browser tab: the browser asks with its own message.
+  useEffect(() => {
+    if (!visibles.modifie) return;
+    const onLeave = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener('beforeunload', onLeave);
+    return () => window.removeEventListener('beforeunload', onLeave);
+  }, [visibles.modifie]);
+
+  const bloque = blocker.state === 'blocked';
 
   return (
     <ShellContext.Provider value={shell}>
@@ -242,12 +265,26 @@ export default function AppShell() {
         notes={notes}
       />
       <ConfirmDialog
-        open={aFermer !== null}
-        onClose={() => setAFermer(null)}
-        onConfirm={() => aFermer && fermer(aFermer)}
-        title="Fermer sans enregistrer ?"
+        open={perte !== null || bloque}
+        onClose={() => {
+          setPerte(null);
+          if (bloque) {
+            blocker.reset();
+            annulerDemande(pathname);
+          }
+        }}
+        onConfirm={() => {
+          if (bloque) blocker.proceed();
+          else if (perte) {
+            autorise.current = true;
+            perte();
+            // The page may stay the same (another journal, another company).
+            setTimeout(() => (autorise.current = false), 0);
+          }
+        }}
+        title="Quitter sans enregistrer ?"
         message="Ce que vous avez saisi sur cette page n’est pas enregistré et sera perdu."
-        confirmLabel="Fermer sans enregistrer"
+        confirmLabel="Quitter sans enregistrer"
         danger
       />
     </ShellContext.Provider>
