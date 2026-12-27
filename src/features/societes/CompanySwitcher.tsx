@@ -1,5 +1,5 @@
 import clsx from 'clsx';
-import { Check, ChevronDown, Plus, Settings } from 'lucide-react';
+import { Building2, Check, ChevronDown, Plus, Settings } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Modal, useToast } from '@/components/ui';
 import { useFermeture } from '@/components/useFermeture';
@@ -35,15 +35,23 @@ export function CompanySwitcher({
     <div className="min-w-0 sm:relative" ref={ref}>
       <button
         type="button"
-        className="relative flex h-11 min-w-0 max-w-full items-center gap-2.5 rounded-[10px] bg-frame-glow px-3 text-left text-[15px] font-semibold text-white hover:brightness-110 sm:px-3.5"
+        className="relative flex h-12 min-w-0 max-w-full items-center gap-2.5 rounded-xl bg-white/10 pl-1.5 pr-2.5 text-left text-white transition-colors hover:bg-white/15"
         onClick={() => setOpen(!open)}
         aria-expanded={open}
         aria-haspopup="menu"
+        aria-label={`Société ${company.raisonSociale}, exercice ${exercice.annee}. Changer de société ou d’exercice`}
         title={`${company.raisonSociale}, exercice du ${formatDate(exercice.debut)} au ${formatDate(exercice.fin)}`}
       >
-        <span className="truncate sm:max-w-[13rem] lg:max-w-[9rem] xl:max-w-[16rem]">{company.raisonSociale}</span>
-        <span className="-ml-2.5 hidden shrink-0 sm:inline">, {exercice.annee}</span>
-        <ChevronDown className="size-4 shrink-0" />
+        <span className="hidden size-9 shrink-0 place-items-center rounded-lg bg-accent-500 text-brand-950 sm:grid lg:hidden xl:grid">
+          <Building2 className="size-5" />
+        </span>
+        <span className="flex min-w-0 flex-col pl-1 leading-tight sm:pl-0 lg:pl-1 xl:pl-0">
+          <span className="truncate text-[15px] font-semibold sm:max-w-[13rem] lg:max-w-[7rem] xl:max-w-[9rem] 2xl:max-w-[13rem]">
+            {company.raisonSociale}
+          </span>
+          <span className="num truncate text-[13px] text-white/70">Exercice {exercice.annee}</span>
+        </span>
+        <ChevronDown className={clsx('size-4 shrink-0 text-accent-500 transition-transform', open && 'rotate-180')} />
         {invitations.length > 0 && (
           <span className="absolute -right-1.5 -top-1.5 grid size-5 place-items-center rounded-full bg-accent-500 text-[11px] font-bold text-brand-950">
             {invitations.length}
@@ -55,7 +63,7 @@ export function CompanySwitcher({
         <div
           role="menu"
           aria-label="Société et exercice"
-          className="absolute inset-x-2 top-[56px] z-50 max-h-[calc(100dvh-72px)] overflow-y-auto rounded-[14px] border border-line bg-surface p-2 text-ink shadow-pop sm:left-auto sm:right-0 sm:top-[50px] sm:w-80"
+          className="absolute inset-x-2 top-[56px] z-50 max-h-[calc(100dvh-72px)] overflow-y-auto rounded-[14px] border border-line bg-surface p-2 text-ink shadow-pop sm:left-auto sm:right-0 sm:top-[54px] sm:w-80"
         >
           <p className="px-2 pb-1 pt-1.5 text-[13px] font-semibold text-muted">Vos sociétés</p>
           <ul className="max-h-72 overflow-y-auto">

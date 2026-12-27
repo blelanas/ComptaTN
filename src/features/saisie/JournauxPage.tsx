@@ -54,7 +54,7 @@ export default function JournauxPage() {
   );
 }
 
-type ModalState = { mode: 'create' } | { mode: 'edit'; journal: Journal } | null;
+export type JournalModalState = { mode: 'create' } | { mode: 'edit'; journal: Journal } | null;
 
 function JournauxView() {
   const { journaux, ecritures, saveJournal, removeJournal } = useCompta();
@@ -63,7 +63,7 @@ function JournauxView() {
   const [choisi, setChoisi] = useState<string | null>(null);
   const label = useAccountLabel();
   const toast = useToast();
-  const [modal, setModal] = useState<ModalState>(null);
+  const [modal, setModal] = useState<JournalModalState>(null);
   const [toDelete, setToDelete] = useState<Journal | null>(null);
 
   const stats = useMemo(() => {
@@ -251,7 +251,8 @@ function JournauxView() {
   );
 }
 
-function JournalModal({ state, onClose }: { state: ModalState; onClose: () => void }) {
+/** Add or edit a journal (also used by the entry page). */
+export function JournalModal({ state, onClose }: { state: JournalModalState; onClose: () => void }) {
   const { journaux, saveJournal } = useCompta();
   const { accounts } = usePlanComptable();
   const toast = useToast();

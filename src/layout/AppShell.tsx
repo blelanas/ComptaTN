@@ -89,6 +89,9 @@ function enSaisie(target: EventTarget | null): boolean {
   return Boolean(el.closest('textarea, select, [contenteditable=true]'));
 }
 
+/** The entry page shows one journal at a time (?journal=ACH): changing it leaves the entry. */
+const journalDe = (search: string) => new URLSearchParams(search).get('journal');
+
 type Dialogue = 'recherche' | 'calculatrice' | 'raccourcis' | 'premiers-pas' | 'import' | 'notes';
 
 const DEFAUTS: Record<ActionId, string> = {
@@ -119,7 +122,8 @@ export default function AppShell() {
   const confirme = useRef(false);
   // Links, menus and the browser's Back button all go through here.
   const blocker = useBlocker(
-    ({ currentLocation, nextLocation }) => !autorise.current && estModifie() && currentLocation.pathname !== nextLocation.pathname,
+    ({ currentLocation: ici, nextLocation: la }) =>
+      !autorise.current && estModifie() && (ici.pathname !== la.pathname || journalDe(ici.search) !== journalDe(la.search)),
   );
   const [aside, setAside] = useState<HTMLElement | null>(null);
 
@@ -156,7 +160,6 @@ export default function AppShell() {
     if (runPageAction(id)) return;
     if (id === 'ouvrir') setDialogue('recherche');
     else if (id === 'ajouter') {
-      demanderAction('/app/saisie', 'ajouter');
       navigate('/app/saisie');
     } else if (id === 'imprimer') window.print();
     else if (id === 'importer') setDialogue('import');
