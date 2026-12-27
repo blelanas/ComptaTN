@@ -13,6 +13,7 @@ import {
   type User,
 } from 'firebase/auth';
 import { getFirestore, type Firestore } from 'firebase/firestore';
+import { configFromHosting } from './firebaseConfig';
 import { createFirestoreRepository } from './repository.firestore';
 
 /**
@@ -41,28 +42,24 @@ function configFromEnv(): FirebaseOptions | null {
   };
 }
 
-async function configFromHosting(): Promise<FirebaseOptions | null> {
-  try {
-    const res = await fetch('/__/firebase/init.json', { cache: 'no-store' });
-    if (!res.ok || !(res.headers.get('content-type') ?? '').includes('json')) return null;
-    const json = (await res.json()) as FirebaseOptions;
-    return json.apiKey && json.projectId ? json : null;
-  } catch {
-    return null;
-  }
-}
+/** On a developer's computer, having no Firebase is normal. */
+const LOCAL = import.meta.env.DEV || ['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname);
 
 let services: Promise<FirebaseServices | null> | null = null;
 
+/** Null when Firebase is not configured here; rejects when the server cannot be reached (the next call tries again). */
 export function getFirebase(): Promise<FirebaseServices | null> {
   services ??= (async () => {
-    const config = configFromEnv() ?? (await configFromHosting());
+    const config = configFromEnv() ?? (await configFromHosting({ local: LOCAL }));
     if (!config) return null;
     const app = initializeApp(config);
     const auth = getAuth(app);
     auth.languageCode = 'fr';
     return { auth, db: getFirestore(app) };
-  })();
+  })().catch((e) => {
+    services = null;
+    throw e;
+  });
   return services;
 }
 

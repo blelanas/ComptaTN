@@ -28,17 +28,17 @@ import { RequireSession, SessionLayout, useSession } from '@/lib/session';
  * remains for development when Firebase is not configured.
  */
 function StartDemo() {
-  const { state, cloudAvailable, startDemo } = useSession();
+  const { state, cloud, startDemo } = useSession();
   const navigate = useNavigate();
   useEffect(() => {
-    if (cloudAvailable === null) return;
-    if (cloudAvailable) {
+    if (cloud === 'checking') return;
+    if (cloud !== 'absent') {
       navigate(state.status === 'signed-in' ? '/app' : '/connexion', { replace: true });
       return;
     }
     startDemo();
     navigate('/app', { replace: true });
-  }, [cloudAvailable, state.status, startDemo, navigate]);
+  }, [cloud, state.status, startDemo, navigate]);
   return null;
 }
 

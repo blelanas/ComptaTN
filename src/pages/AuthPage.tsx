@@ -201,7 +201,8 @@ export default function AuthPage({ mode }: { mode: AuthMode }) {
 
   const from = (location.state as { from?: string } | null)?.from ?? '/app';
   const copy = COPY[mode];
-  const unavailable = session.cloudAvailable === false;
+  const noServer = session.cloud === 'absent';
+  const connecting = session.cloud === 'checking';
 
   if (session.state.status === 'signed-in') return <Navigate to={from} replace />;
 
@@ -298,7 +299,21 @@ export default function AuthPage({ mode }: { mode: AuthMode }) {
           <h1 className="mt-5 text-[26px] font-extrabold tracking-tight">{copy.title}</h1>
           <p className="mt-1 text-sm text-muted">{copy.subtitle}</p>
 
-          {unavailable && (
+          {session.cloud === 'unreachable' && (
+            <div className="mt-6">
+              <Alert tone="danger">
+                <p>
+                  Connexion au serveur impossible. Vérifiez votre connexion internet ; si le problème continue, désactivez votre bloqueur
+                  de publicité pour ce site.
+                </p>
+                <button type="button" onClick={session.retryCloud} className="mt-1.5 font-semibold underline">
+                  Réessayer
+                </button>
+              </Alert>
+            </div>
+          )}
+
+          {noServer && (
             <div className="mt-6">
               <Alert tone="info">
                 Firebase n’est pas configuré sur cette version de développement : la connexion est indisponible. Vous
@@ -388,10 +403,10 @@ export default function AuthPage({ mode }: { mode: AuthMode }) {
 
               {error && <Alert tone="danger">{error}</Alert>}
 
-              <button type="submit" className="btn btn-primary btn-lg w-full" disabled={busy || unavailable}>
-                {busy ? <Spinner /> : null}
+              <button type="submit" className="btn btn-primary btn-lg w-full" disabled={busy || session.cloud !== 'ready'}>
+                {busy || connecting ? <Spinner /> : null}
                 {copy.submit}
-                {!busy && <ArrowRight className="size-4" />}
+                {!busy && !connecting && <ArrowRight className="size-4" />}
               </button>
             </form>
           )}
@@ -415,7 +430,7 @@ export default function AuthPage({ mode }: { mode: AuthMode }) {
           </p>
 
           {/* Local mode exists only for development without Firebase; the deployed site never shows it. */}
-          {unavailable && mode !== 'reset' && (
+          {noServer && mode !== 'reset' && (
             <>
               <div className="my-6 flex items-center gap-3 text-xs text-faint">
                 <span className="h-px flex-1 bg-line" /> ou <span className="h-px flex-1 bg-line" />
