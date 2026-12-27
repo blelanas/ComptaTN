@@ -164,7 +164,7 @@ function SaisieView() {
 
       {/* Journal × month (folio) */}
       <div className="card mb-4 flex flex-wrap items-center gap-2 p-3 print:hidden">
-        <JournalMenu journal={journal} actifs={actifs} onModal={setModal} />
+        <JournalMenu journal={journal} actifs={actifs} mois={moisCourant} onModal={setModal} />
         <label className="ml-auto flex items-center gap-2 text-sm">
           <span className="font-semibold text-muted">Mois</span>
           <select
@@ -215,7 +215,8 @@ const JOURNAL_ICONE: Record<JournalType, LucideIcon> = {
   an: History,
 };
 
-const lienJournal = (code: string) => `/app/saisie?journal=${encodeURIComponent(code)}`;
+/** Entry page of a journal, on the month being worked on. */
+const lienJournal = (code: string, mois: string) => `/app/saisie?journal=${encodeURIComponent(code)}&mois=${mois}`;
 
 /** First screen of the page: one card per journal, nothing else. */
 function ChoixJournal({
@@ -233,7 +234,7 @@ function ChoixJournal({
   const activite = (code: string) => {
     const pieces = duMois.filter((e) => e.journal === code);
     const brouillards = pieces.filter((e) => e.statut === 'brouillard').length;
-    if (pieces.length === 0) return 'Aucune pièce ce mois-ci';
+    if (pieces.length === 0) return 'Aucune pièce';
     return [`${pieces.length} pièce${pieces.length > 1 ? 's' : ''}`, brouillards > 0 && `${brouillards} en brouillard`].filter(Boolean).join(', ');
   };
   return (
@@ -247,7 +248,7 @@ function ChoixJournal({
               key={j.code}
               className="relative flex flex-col rounded-[18px] border border-line bg-surface transition-colors focus-within:border-brand-400 hover:border-brand-400"
             >
-              <Link to={lienJournal(j.code)} className="flex flex-1 items-center gap-4 rounded-t-[18px] py-4 pl-5 pr-14">
+              <Link to={lienJournal(j.code, mois)} className="flex flex-1 items-center gap-4 rounded-t-[18px] py-4 pl-5 pr-14">
                 <span className="tile-icon grid size-14 shrink-0 place-items-center rounded-[17px]">
                   <Icone className="size-[26px]" strokeWidth={1.8} />
                 </span>
@@ -293,7 +294,17 @@ function ChoixJournal({
 }
 
 /** On the entry page: the current journal, and a way to the others. */
-function JournalMenu({ journal, actifs, onModal }: { journal: Journal; actifs: Journal[]; onModal: (state: JournalModalState) => void }) {
+function JournalMenu({
+  journal,
+  actifs,
+  mois,
+  onModal,
+}: {
+  journal: Journal;
+  actifs: Journal[];
+  mois: string;
+  onModal: (state: JournalModalState) => void;
+}) {
   const [open, setOpen] = useState(false);
   const ref = useFermeture(open, () => setOpen(false));
   const item = 'flex min-h-11 w-full items-center gap-3 rounded-lg px-2.5 text-left text-[15px] font-medium hover:bg-brand-50';
@@ -318,12 +329,12 @@ function JournalMenu({ journal, actifs, onModal }: { journal: Journal; actifs: J
           {actifs
             .filter((j) => j.code !== journal.code)
             .map((j) => (
-              <Link key={j.code} role="menuitem" to={lienJournal(j.code)} className={item} onClick={() => setOpen(false)}>
+              <Link key={j.code} role="menuitem" to={lienJournal(j.code, mois)} className={item} onClick={() => setOpen(false)}>
                 <JournalCode journal={j} /> <span className="truncate">{j.libelle}</span>
               </Link>
             ))}
           <div className="mt-1 border-t border-line pt-1 text-brand-700">
-            <Link role="menuitem" to="/app/saisie" className={item} onClick={() => setOpen(false)}>
+            <Link role="menuitem" to={`/app/saisie?mois=${mois}`} className={item} onClick={() => setOpen(false)}>
               <LayoutGrid className="size-[18px]" /> Tous les journaux
             </Link>
             <button role="menuitem" type="button" className={item} onClick={() => ouvrirModal({ mode: 'edit', journal })}>
@@ -361,7 +372,10 @@ function EcritureForm({
   const { exercice } = useCompany();
   const toast = useToast();
   const label = useAccountLabel();
-  const locked = editing?.statut === 'validee';
+  const validee = editing?.statut === 'validee';
+  /** Draft of a journal closed since: readable, and editable once the journal is reopened. */
+  const ferme = !validee && !journal.actif;
+  const locked = validee || ferme;
 
   const [draft, setDraft] = useState<EcritureDraft>(() =>
     editing
@@ -469,7 +483,7 @@ function EcritureForm({
     supprimer: editing && {
       run: () => setConfirmDelete(true),
       inactif: locked,
-      titre: locked ? 'Une écriture validée ne se supprime pas' : 'Supprimer ce brouillard',
+      titre: validee ? 'Une écriture validée ne se supprime pas' : ferme ? 'Ce journal est fermé' : 'Supprimer ce brouillard',
     },
     modifie,
   });
@@ -505,10 +519,10 @@ function EcritureForm({
       <div className="flex flex-wrap items-center gap-3 border-b border-line px-5 py-3">
         <JournalCode journal={journal} />
         <h2 className="font-bold">
-          {editing ? (locked ? `Écriture ${editing.numero}` : 'Modifier le brouillard') : 'Nouvelle écriture'}
+          {editing ? (validee ? `Écriture ${editing.numero}` : ferme ? 'Brouillard' : 'Modifier le brouillard') : 'Nouvelle écriture'}
         </h2>
         {editing && (
-          <Badge tone={locked ? 'success' : 'warning'}>{locked ? 'Validée' : 'Brouillard'}</Badge>
+          <Badge tone={validee ? 'success' : 'warning'}>{validee ? 'Validée' : 'Brouillard'}</Badge>
         )}
         {editing && (
           <button className="btn btn-ghost ml-auto h-8 px-2.5 text-[13px]" onClick={() => proteger(onDone)}>
@@ -517,7 +531,23 @@ function EcritureForm({
         )}
       </div>
 
-      {locked && editing && (
+      {ferme && (
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line bg-warning-50 px-5 py-3 text-sm" role="status">
+          <Lock className="size-4 shrink-0" />
+          <span className="min-w-0 flex-1 basis-60">Le journal {journal.libelle} est fermé. Rouvrez-le pour modifier cette pièce.</span>
+          <button
+            type="button"
+            className="btn btn-secondary h-9"
+            onClick={() => {
+              compta.saveJournal({ ...journal, actif: true });
+              toast(`Journal ${journal.code} rouvert`);
+            }}
+          >
+            Rouvrir le journal
+          </button>
+        </div>
+      )}
+      {validee && editing && (
         <div className="flex items-center gap-2 bg-success-50 px-5 py-2.5 text-[13px] text-success-600">
           <Lock className="size-3.5" /> Validée par {editing.validePar || '—'}
           {editing.valideLe ? ` le ${formatDate(editing.valideLe.slice(0, 10))}` : ''} : elle ne peut plus être modifiée.

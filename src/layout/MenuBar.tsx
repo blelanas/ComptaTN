@@ -162,7 +162,7 @@ function MenuCompact({ onCommande }: { onCommande: (c: Commande) => void }) {
 /** Square icon button of the top bar. */
 const ICONE = 'size-11 shrink-0 place-items-center rounded-[10px] text-accent-500 transition-colors hover:bg-white/10';
 
-/** Who is signed in: full name and role, always visible. Opens settings and sign out. */
+/** Who is signed in: full name and role where the bar has room (only the initials on phones and small laptops). Opens settings and sign out. */
 function Compte({ onCommande }: { onCommande: (c: Commande) => void }) {
   const { user, isDemo } = useCurrentUser();
   const { company, isSuperAdmin } = useCompany();
@@ -189,7 +189,7 @@ function Compte({ onCommande }: { onCommande: (c: Commande) => void }) {
         <span className="grid size-9 shrink-0 place-items-center rounded-full bg-frame-glow font-title text-[13px] font-semibold text-white ring-2 ring-accent-500">
           {initials(user.nom)}
         </span>
-        <span className="hidden min-w-0 flex-col leading-tight xl:flex">
+        <span className="hidden min-w-0 flex-col leading-tight md:flex lg:hidden xl:flex">
           <span className="max-w-[9.5rem] truncate text-[15px] font-semibold">{user.nom}</span>
           <span className="text-[13px] text-white/70">{role}</span>
         </span>
