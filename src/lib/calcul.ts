@@ -88,7 +88,7 @@ export function calculer(input: string): number | null {
   };
 
   const result = somme();
-  return result === null || i < list.length || !(Math.abs(result.v) < MAX) ? null : result.v;
+  return result === null || i < list.length || !(Math.round(Math.abs(result.v) * 1000) / 1000 < MAX) ? null : result.v;
 }
 
 /** 1191 → « 1 191,000 » (three decimals, like every amount in Raqib). */

@@ -122,7 +122,7 @@ function Resultat() {
 }
 
 function DernieresPieces() {
-  const { ecritures, status } = useCompta();
+  const { ecritures, status, retry } = useCompta();
   const pret = status === 'ready';
   const last = (pret ? [...ecritures] : []).sort((a, b) => b.date.localeCompare(a.date) || (b.creeLe ?? '').localeCompare(a.creeLe ?? '')).slice(0, 6);
   return (
@@ -136,7 +136,14 @@ function DernieresPieces() {
         )}
       </div>
       {!pret ? (
-        <p className="py-8 text-center text-muted">{status === 'error' ? 'Les pièces n’ont pas pu être chargées.' : 'Chargement…'}</p>
+        <div className="py-8 text-center">
+          <p className="text-muted">{status === 'error' ? 'Les pièces n’ont pas pu être chargées.' : 'Chargement…'}</p>
+          {status === 'error' && (
+            <button type="button" className="btn btn-secondary mt-4" onClick={retry}>
+              Réessayer
+            </button>
+          )}
+        </div>
       ) : last.length === 0 ? (
         <div className="py-8 text-center">
           <p className="text-muted">Aucune pièce pour cet exercice.</p>

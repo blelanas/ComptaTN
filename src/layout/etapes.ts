@@ -31,7 +31,10 @@ export function useEtapes(): Etape[] {
       texte: 'Le plan SCE est déjà installé. Ajoutez vos comptes ou importez votre plan.',
       to: '/app/comptabilite/plan-comptable',
       cta: 'Ouvrir le plan',
-      fait: accounts.some((a) => a.origine === 'perso' || !a.actif || REFERENCE.get(a.numero) !== a.libelle),
+      fait:
+        accounts.length > 0 &&
+        (accounts.length !== REFERENCE.size ||
+          accounts.some((a) => a.origine === 'perso' || !a.actif || REFERENCE.get(a.numero) !== a.libelle)),
     },
     {
       titre: 'Saisissez votre première pièce',

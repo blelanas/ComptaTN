@@ -23,7 +23,7 @@ describe('calculer', () => {
   });
 
   it('refuses what cannot be computed', () => {
-    for (const bad of ['', '2 +', '(2 + 3', '2 3)', '5 / 0', 'abc', '1.2.3', '2 (3)', '9'.repeat(22)]) expect(calculer(bad)).toBeNull();
+    for (const bad of ['', '2 +', '(2 + 3', '2 3)', '5 / 0', 'abc', '1.2.3', '2 (3)', '9'.repeat(22), '999999999999,9999']) expect(calculer(bad)).toBeNull();
   });
 });
 

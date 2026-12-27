@@ -115,6 +115,8 @@ export default function AppShell() {
   /** What to do once the user accepts to lose what is not saved. */
   const [perte, setPerte] = useState<(() => void) | null>(null);
   const autorise = useRef(false);
+  /** The dialog closes after a confirmation too: that must not undo the navigation. */
+  const confirme = useRef(false);
   // Links, menus and the browser's Back button all go through here.
   const blocker = useBlocker(
     ({ currentLocation, nextLocation }) => !autorise.current && estModifie() && currentLocation.pathname !== nextLocation.pathname,
@@ -268,12 +270,14 @@ export default function AppShell() {
         open={perte !== null || bloque}
         onClose={() => {
           setPerte(null);
-          if (bloque) {
+          if (confirme.current) confirme.current = false;
+          else if (bloque) {
             blocker.reset();
             annulerDemande(pathname);
           }
         }}
         onConfirm={() => {
+          confirme.current = true;
           if (bloque) blocker.proceed();
           else if (perte) {
             autorise.current = true;
