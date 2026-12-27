@@ -35,7 +35,7 @@ const FEATURES = [
   {
     icon: Keyboard,
     title: 'Saisie en trois champs',
-    text: 'Tiers, montant HT, taux de TVA : Raqib génère les lignes HT, TVA, timbre et tiers. Un mode folio au clavier pour les gros volumes.',
+    text: 'Tiers, montant TTC, taux de TVA : Raqib génère les lignes HT, TVA, timbre et tiers. Un mode folio au clavier pour les gros volumes.',
   },
   {
     icon: Percent,
@@ -673,8 +673,8 @@ function HeroPreview() {
           </p>
           <div className="mt-2 space-y-1.5 text-sm">
             <div className="flex justify-between">
-              <span className="text-muted">Montant HT</span>
-              <CountUp value={1000} className="font-semibold" format={money} />
+              <span className="text-muted">Montant TTC</span>
+              <CountUp value={1191} className="font-semibold" format={money} />
             </div>
             <div className="flex justify-between">
               <span className="text-muted">TVA 19 %</span>
