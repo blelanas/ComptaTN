@@ -1,10 +1,12 @@
 import clsx from 'clsx';
-import { BookOpen, LayoutList, Lock, Pencil, Plus, SquarePen, Trash2, Unlock } from 'lucide-react';
+import { BookOpen, LayoutList, Lock, Pencil, SquarePen, Trash2, Unlock } from 'lucide-react';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { Badge, ConfirmDialog, Modal, PageHeader, useToast } from '@/components/ui';
 import { usePlanComptable } from '@/features/plan-comptable/store';
+import { usePageActions } from '@/layout/actions';
 import { useCompany } from '@/lib/company';
+import { csvMontant, download, toCsv } from '@/lib/csv';
 import { formatMontant } from '@/lib/money';
 import { totaux } from './ecritures';
 import {
@@ -25,7 +27,7 @@ export const JOURNAL_TONE: Record<JournalType, string> = {
   achats: 'bg-rose-500/12 text-rose-700 ring-rose-500/25 dark:text-rose-300',
   ventes: 'bg-emerald-500/12 text-emerald-700 ring-emerald-500/25 dark:text-emerald-300',
   banque: 'bg-sky-500/12 text-sky-700 ring-sky-500/25 dark:text-sky-300',
-  caisse: 'bg-amber-500/15 text-amber-700 ring-amber-500/30 dark:text-amber-300',
+  caisse: 'bg-teal-500/12 text-teal-700 ring-teal-500/25 dark:text-teal-300',
   od: 'bg-violet-500/12 text-violet-700 ring-violet-500/25 dark:text-violet-300',
   an: 'bg-slate-500/12 text-slate-700 ring-slate-500/25 dark:text-slate-300',
 };
@@ -52,14 +54,16 @@ export default function JournauxPage() {
   );
 }
 
-type ModalState = { mode: 'create' } | { mode: 'edit'; journal: Journal } | null;
+export type JournalModalState = { mode: 'create' } | { mode: 'edit'; journal: Journal } | null;
 
 function JournauxView() {
   const { journaux, ecritures, saveJournal, removeJournal } = useCompta();
-  const { exercice } = useCompany();
+  const { exercice, company } = useCompany();
+  const navigate = useNavigate();
+  const [choisi, setChoisi] = useState<string | null>(null);
   const label = useAccountLabel();
   const toast = useToast();
-  const [modal, setModal] = useState<ModalState>(null);
+  const [modal, setModal] = useState<JournalModalState>(null);
   const [toDelete, setToDelete] = useState<Journal | null>(null);
 
   const stats = useMemo(() => {
@@ -74,33 +78,76 @@ function JournauxView() {
     return out;
   }, [ecritures]);
 
+  const journal = journaux.find((j) => j.code === choisi);
+  usePageActions({
+    ouvrir: journal && {
+      run: () => navigate(`/app/saisie/ecritures?journal=${journal.code}`),
+      titre: `Ouvrir les écritures du journal ${journal.code}`,
+    },
+    ajouter: { run: () => setModal({ mode: 'create' }), titre: 'Ajouter un journal' },
+    supprimer: journal && {
+      run: () => setToDelete(journal),
+      inactif: Boolean(stats.get(journal.code)?.count),
+      titre: stats.get(journal.code)?.count ? `Le journal ${journal.code} contient des écritures` : `Supprimer le journal ${journal.code}`,
+    },
+    exporter: {
+      run: () =>
+        download(
+          `journaux-${company.code}-${exercice.annee}.csv`,
+          toCsv([
+            ['Code', 'Libellé', 'Type', 'Compte', 'Écritures', 'Total débit'],
+            ...journaux.map((j) => [
+              j.code,
+              j.libelle,
+              journalTypeLabel(j.type),
+              j.contrepartie,
+              String(stats.get(j.code)?.count ?? 0),
+              csvMontant(stats.get(j.code)?.debit ?? 0),
+            ]),
+          ]),
+        ),
+      titre: 'Exporter la liste des journaux pour Excel',
+    },
+  });
+
   return (
     <>
       <PageHeader
         title="Journaux"
         description={`Chaque écriture est passée dans un journal. Exercice ${exercice.annee}.`}
         actions={
-          <>
-            <Link to="/app/comptabilite/centralisateur" className="btn btn-secondary">
-              <LayoutList className="size-4" /> Journal centralisateur
-            </Link>
-            <button className="btn btn-primary" onClick={() => setModal({ mode: 'create' })}>
-              <Plus className="size-4" /> Nouveau journal
-            </button>
-          </>
+          <Link to="/app/comptabilite/centralisateur" className="btn btn-secondary">
+            <LayoutList className="size-4" /> Journal centralisateur
+          </Link>
         }
       />
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+      <div className="grid gap-4 sm:grid-cols-2 2xl:grid-cols-3">
         {journaux.map((j) => {
           const s = stats.get(j.code);
           return (
             <article
               key={j.code}
-              className={clsx('card flex flex-col p-5 transition-shadow hover:shadow-pop', !j.actif && 'opacity-60')}
+              onClick={() => setChoisi((c) => (c === j.code ? null : j.code))}
+              className={clsx(
+                'card flex cursor-pointer flex-col p-5 transition-colors',
+                choisi === j.code ? 'border-brand-600 ring-2 ring-brand-600/25' : 'hover:border-brand-300',
+                !j.actif && 'opacity-60',
+              )}
             >
               <div className="flex items-start gap-3">
-                <JournalCode journal={j} className="text-sm" />
+                <button
+                  type="button"
+                  aria-pressed={choisi === j.code}
+                  aria-label={`Sélectionner le journal ${j.code}`}
+                  className="rounded-lg"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setChoisi((c) => (c === j.code ? null : j.code));
+                  }}
+                >
+                  <JournalCode journal={j} className="text-sm" />
+                </button>
                 <div className="min-w-0 flex-1">
                   <h2 className="truncate font-bold">{j.libelle}</h2>
                   <p className="text-xs text-muted">{journalTypeLabel(j.type)}</p>
@@ -132,7 +179,7 @@ function JournauxView() {
                 </div>
               </dl>
 
-              <div className="mt-auto flex flex-wrap items-center gap-1.5 pt-4">
+              <div className="mt-auto flex flex-wrap items-center gap-1.5 pt-4 print:hidden" onClick={(e) => e.stopPropagation()}>
                 {j.actif && (
                   <Link to={`/app/saisie?journal=${j.code}`} className="btn btn-secondary h-8 px-2.5 text-[13px]">
                     <SquarePen className="size-3.5" /> Saisir
@@ -204,7 +251,8 @@ function JournauxView() {
   );
 }
 
-function JournalModal({ state, onClose }: { state: ModalState; onClose: () => void }) {
+/** Add or edit a journal (also used by the entry page). */
+export function JournalModal({ state, onClose }: { state: JournalModalState; onClose: () => void }) {
   const { journaux, saveJournal } = useCompta();
   const { accounts } = usePlanComptable();
   const toast = useToast();

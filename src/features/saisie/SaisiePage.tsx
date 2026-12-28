@@ -1,31 +1,47 @@
 import clsx from 'clsx';
 import {
   ArrowDownLeft,
+  ArrowLeftRight,
   ArrowUpRight,
+  Banknote,
   CheckCircle2,
+  ChevronDown,
   CircleAlert,
   FilePlus2,
+  Files,
+  History,
+  Landmark,
+  LayoutGrid,
   Lock,
+  Pencil,
   Plus,
+  ReceiptText,
   Save,
+  ShoppingBag,
   Sparkles,
   Trash2,
   UserPlus,
   Wand2,
   X,
+  type LucideIcon,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Badge, ConfirmDialog, PageHeader, useToast } from '@/components/ui';
+import { useFermeture } from '@/components/useFermeture';
 import { usePlanComptable } from '@/features/plan-comptable/store';
 import { formatDate, todayIso } from '@/features/societes/model';
 import { TiersModal } from '@/features/tiers/TiersPage';
 import type { Tiers } from '@/features/tiers/model';
+import { usePageActions } from '@/layout/actions';
+import { useShell } from '@/layout/shell';
 import { useCompany } from '@/lib/company';
+import { download } from '@/lib/csv';
 import { errorMessage } from '@/lib/errors';
 import { formatMontant, formatMontantOuVide, type Millimes } from '@/lib/money';
 import {
   COMPTES,
+  ecrituresToCsv,
   emptyLigne,
   finDeMois,
   genererLignes,
@@ -46,15 +62,15 @@ import {
   type LigneEcriture,
   type TauxTva,
 } from './ecritures';
-import { JournalCode } from './JournauxPage';
-import type { Journal } from './journaux';
+import { JournalCode, JournalModal, type JournalModalState } from './JournauxPage';
+import { JOURNAL_TYPES, type Journal, type JournalType } from './journaux';
 import { MontantInput } from './MontantInput';
 import { AccountPicker, ComptaGate, Field, useAccountLabel, type AccountPickerHandle } from './shared';
 import { useCompta } from './store';
 
 export default function SaisiePage() {
   return (
-    <ComptaGate title="Saisie des journaux">
+    <ComptaGate title="Saisie des pièces">
       <SaisieView />
     </ComptaGate>
   );
@@ -74,17 +90,21 @@ function defaultDate(mois: string): string {
 
 function SaisieView() {
   const { journaux, ecritures } = useCompta();
-  const { exercice } = useCompany();
+  const { exercice, company } = useCompany();
+  const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const mois = useMemo(() => moisDeExercice(exercice), [exercice]);
   const actifs = journaux.filter((j) => j.actif);
 
-  const journalCode = actifs.some((j) => j.code === params.get('journal')) ? params.get('journal')! : actifs[0]?.code;
-  const journal = journaux.find((j) => j.code === journalCode);
   const moisCourant = mois.includes(params.get('mois') ?? '') ? params.get('mois')! : defaultMois(mois);
   const editId = params.get('id');
   const editing = editId ? ecritures.find((e) => e.id === editId) : undefined;
+  // No journal chosen yet: the page starts with that choice. A closed journal still opens its own entries.
+  const journalCode = params.get('journal') ?? editing?.journal;
+  const journal = journaux.find((j) => j.code === journalCode && (j.actif || j.code === editing?.journal));
+  const [modal, setModal] = useState<JournalModalState>(null);
 
+  const { proteger } = useShell();
   const setParam = (patch: Record<string, string | null>) => {
     const next = new URLSearchParams(params);
     for (const [k, v] of Object.entries(patch)) {
@@ -102,21 +122,30 @@ function SaisieView() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editing?.id]);
 
+  // Braces matter: recent browsers return a promise from scrollTo, which is not a clean-up.
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [journalCode]);
+
   const folio = useMemo(
     () => ecritures.filter((e) => e.journal === journalCode && moisDe(e.date) === moisCourant),
     [ecritures, journalCode, moisCourant],
   );
 
+  usePageActions({
+    ouvrir: { run: () => navigate('/app/saisie/ecritures'), titre: 'Ouvrir la liste des écritures' },
+    ...(!journal && { ajouter: { run: () => setModal({ mode: 'create' }), titre: 'Ajouter un journal' } }),
+    exporter: folio.length > 0 && {
+      run: () => download(`${journalCode}-${moisCourant}-${company.code}.csv`, ecrituresToCsv(folio)),
+      titre: 'Exporter les écritures du mois pour Excel',
+    },
+  });
+
   if (!journal) {
     return (
       <>
-        <PageHeader title="Saisie des journaux" />
-        <div className="card p-10 text-center">
-          <p className="font-semibold">Aucun journal ouvert.</p>
-          <Link to="/app/comptabilite/journaux" className="btn btn-primary mt-4">
-            Gérer les journaux
-          </Link>
-        </div>
+        <ChoixJournal actifs={actifs} ecritures={ecritures} mois={moisCourant} onModal={setModal} />
+        <JournalModal state={modal} onClose={() => setModal(null)} />
       </>
     );
   }
@@ -124,43 +153,27 @@ function SaisieView() {
   return (
     <>
       <PageHeader
-        title="Saisie des journaux"
-        description="Choisissez un journal et un mois, puis saisissez vos écritures. Ctrl + Entrée valide, Ctrl + S enregistre le brouillard."
+        title={journal.libelle}
+        description="Ctrl + Entrée valide la pièce, Ctrl + S l’enregistre en brouillard."
         actions={
-          <Link to="/app/saisie/ecritures" className="btn btn-secondary">
-            Liste des écritures
+          <Link to={`/app/saisie/ecritures?journal=${encodeURIComponent(journal.code)}`} className="btn btn-secondary">
+            <Files className="size-4" /> Toutes les pièces
           </Link>
         }
       />
 
       {/* Journal × month (folio) */}
-      <div className="card mb-4 flex flex-wrap items-center gap-3 p-3">
-        <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Journal">
-          {actifs.map((j) => (
-            <button
-              key={j.code}
-              role="tab"
-              aria-selected={j.code === journalCode}
-              onClick={() => setParam({ journal: j.code, id: null })}
-              className={clsx(
-                'flex items-center gap-2 rounded-xl border px-2 py-1.5 text-sm font-semibold transition-all',
-                j.code === journalCode
-                  ? 'border-brand-500 bg-brand-50 shadow-card'
-                  : 'border-transparent text-muted hover:bg-paper hover:text-ink',
-              )}
-              title={j.libelle}
-            >
-              <JournalCode journal={j} />
-              <span className="hidden md:inline">{j.libelle}</span>
-            </button>
-          ))}
-        </div>
+      <div className="card mb-4 flex flex-wrap items-center gap-2 p-3 print:hidden">
+        <JournalMenu journal={journal} actifs={actifs} mois={moisCourant} onModal={setModal} />
         <label className="ml-auto flex items-center gap-2 text-sm">
           <span className="font-semibold text-muted">Mois</span>
           <select
             className="input h-10 w-44 cursor-pointer font-semibold"
             value={moisCourant}
-            onChange={(e) => setParam({ mois: e.target.value, id: null })}
+            onChange={(e) => {
+              const choix = e.target.value;
+              proteger(() => setParam({ mois: choix, id: null }));
+            }}
           >
             {mois.map((m) => (
               <option key={m} value={m}>
@@ -185,8 +198,155 @@ function SaisieView() {
         />
       )}
 
-      <Folio journal={journal} mois={moisCourant} ecritures={folio} selectedId={editing?.id} onOpen={(id) => setParam({ id })} />
+      <Folio journal={journal} mois={moisCourant} ecritures={folio} selectedId={editing?.id} onOpen={(id) => id !== editId && proteger(() => setParam({ id }))} />
+      <JournalModal state={modal} onClose={() => setModal(null)} />
     </>
+  );
+}
+
+// ───────────────────────────── Choice of the journal ─────────────────────────────
+
+const JOURNAL_ICONE: Record<JournalType, LucideIcon> = {
+  achats: ShoppingBag,
+  ventes: ReceiptText,
+  banque: Landmark,
+  caisse: Banknote,
+  od: ArrowLeftRight,
+  an: History,
+};
+
+/** Entry page of a journal, on the month being worked on. */
+const lienJournal = (code: string, mois: string) => `/app/saisie?journal=${encodeURIComponent(code)}&mois=${mois}`;
+
+/** First screen of the page: one card per journal, nothing else. */
+function ChoixJournal({
+  actifs,
+  ecritures,
+  mois,
+  onModal,
+}: {
+  actifs: Journal[];
+  ecritures: Ecriture[];
+  mois: string;
+  onModal: (state: JournalModalState) => void;
+}) {
+  const duMois = ecritures.filter((e) => moisDe(e.date) === mois);
+  const activite = (code: string) => {
+    const pieces = duMois.filter((e) => e.journal === code);
+    const brouillards = pieces.filter((e) => e.statut === 'brouillard').length;
+    if (pieces.length === 0) return 'Aucune pièce';
+    return [`${pieces.length} pièce${pieces.length > 1 ? 's' : ''}`, brouillards > 0 && `${brouillards} en brouillard`].filter(Boolean).join(', ');
+  };
+  return (
+    <>
+      <PageHeader title="Que voulez-vous saisir ?" description={`Choisissez un journal. ${moisLabel(mois)}.`} />
+      <ul className="grid gap-3.5 sm:grid-cols-2 2xl:grid-cols-3">
+        {actifs.map((j) => {
+          const Icone = JOURNAL_ICONE[j.type];
+          return (
+            <li
+              key={j.code}
+              className="relative flex flex-col rounded-[18px] border border-line bg-surface transition-colors focus-within:border-brand-400 hover:border-brand-400"
+            >
+              <Link to={lienJournal(j.code, mois)} className="flex flex-1 items-center gap-4 rounded-t-[18px] py-4 pl-5 pr-14">
+                <span className="tile-icon grid size-14 shrink-0 place-items-center rounded-[17px]">
+                  <Icone className="size-[26px]" strokeWidth={1.8} />
+                </span>
+                <span className="min-w-0">
+                  <strong className="block font-title text-lg font-medium leading-snug [overflow-wrap:anywhere]">{j.libelle}</strong>
+                  <span className="block text-[15px] text-muted">{JOURNAL_TYPES.find((t) => t.id === j.type)?.hint}</span>
+                </span>
+              </Link>
+              <button
+                type="button"
+                className="absolute right-2 top-2 grid size-10 place-items-center rounded-lg text-muted hover:bg-brand-50 hover:text-brand-700"
+                aria-label={`Modifier le journal ${j.libelle}`}
+                title="Modifier ce journal"
+                onClick={() => onModal({ mode: 'edit', journal: j })}
+              >
+                <Pencil className="size-4" />
+              </button>
+              <div className="flex min-h-11 flex-wrap items-center gap-x-3 border-t border-line px-5 text-[13px] text-muted">
+                <JournalCode journal={j} /> {activite(j.code)}
+                <Link
+                  to={`/app/saisie/ecritures?journal=${encodeURIComponent(j.code)}`}
+                  className="ml-auto py-3 font-semibold text-brand-700 hover:underline"
+                  aria-label={`Voir les pièces du journal ${j.libelle}`}
+                >
+                  Voir les pièces
+                </Link>
+              </div>
+            </li>
+          );
+        })}
+        <li className="flex">
+          <button
+            type="button"
+            className="flex min-h-[104px] flex-1 items-center justify-center gap-2.5 rounded-[18px] border border-dashed border-line-strong px-5 font-semibold text-brand-700 transition-colors hover:border-brand-400 hover:bg-brand-50"
+            onClick={() => onModal({ mode: 'create' })}
+          >
+            <Plus className="size-5" /> Ajouter un journal
+          </button>
+        </li>
+      </ul>
+    </>
+  );
+}
+
+/** On the entry page: the current journal, and a way to the others. */
+function JournalMenu({
+  journal,
+  actifs,
+  mois,
+  onModal,
+}: {
+  journal: Journal;
+  actifs: Journal[];
+  mois: string;
+  onModal: (state: JournalModalState) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const ref = useFermeture(open, () => setOpen(false));
+  const item = 'flex min-h-11 w-full items-center gap-3 rounded-lg px-2.5 text-left text-[15px] font-medium hover:bg-brand-50';
+  const ouvrirModal = (state: JournalModalState) => {
+    setOpen(false);
+    onModal(state);
+  };
+  return (
+    <div ref={ref} className="relative">
+      <button
+        type="button"
+        className="flex h-11 items-center gap-2.5 rounded-xl border border-line-strong pl-2 pr-3 text-[15px] font-semibold hover:bg-brand-50"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+      >
+        <JournalCode journal={journal} /> Changer de journal
+        <ChevronDown className={clsx('size-4 text-muted transition-transform', open && 'rotate-180')} />
+      </button>
+      {open && (
+        <div role="menu" aria-label="Changer de journal" className="absolute left-0 top-[50px] z-30 w-72 max-w-[calc(100vw-3rem)] rounded-[14px] border border-line bg-surface p-2 shadow-pop">
+          {actifs
+            .filter((j) => j.code !== journal.code)
+            .map((j) => (
+              <Link key={j.code} role="menuitem" to={lienJournal(j.code, mois)} className={item} onClick={() => setOpen(false)}>
+                <JournalCode journal={j} /> <span className="truncate">{j.libelle}</span>
+              </Link>
+            ))}
+          <div className="mt-1 border-t border-line pt-1 text-brand-700">
+            <Link role="menuitem" to={`/app/saisie?mois=${mois}`} className={item} onClick={() => setOpen(false)}>
+              <LayoutGrid className="size-[18px]" /> Tous les journaux
+            </Link>
+            <button role="menuitem" type="button" className={item} onClick={() => ouvrirModal({ mode: 'edit', journal })}>
+              <Pencil className="size-[18px]" /> Modifier ce journal
+            </button>
+            <button role="menuitem" type="button" className={item} onClick={() => ouvrirModal({ mode: 'create' })}>
+              <Plus className="size-[18px]" /> Ajouter un journal
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -212,7 +372,10 @@ function EcritureForm({
   const { exercice } = useCompany();
   const toast = useToast();
   const label = useAccountLabel();
-  const locked = editing?.statut === 'validee';
+  const validee = editing?.statut === 'validee';
+  /** Draft of a journal closed since: readable, and editable once the journal is reopened. */
+  const ferme = !validee && !journal.actif;
+  const locked = validee || ferme;
 
   const [draft, setDraft] = useState<EcritureDraft>(() =>
     editing
@@ -225,6 +388,9 @@ function EcritureForm({
   const [confirmDelete, setConfirmDelete] = useState(false);
   /** Changes after each new entry, to empty the quick-entry fields. */
   const [rapideKey, setRapideKey] = useState(0);
+  /** An amount is typed in the quick entry: leaving would lose it. */
+  const [rapide, setRapide] = useState(false);
+  const { proteger } = useShell();
   const pieceRef = useRef<HTMLInputElement>(null);
   const pickers = useRef<(AccountPickerHandle | null)[]>([]);
   const amounts = useRef<(HTMLInputElement | null)[]>([]);
@@ -303,6 +469,25 @@ function EcritureForm({
     }
   };
 
+  const vide = !draft.piece.trim() && !draft.libelle.trim() && draft.lignes.every(isEmptyLigne);
+  const modifie =
+    !locked &&
+    (rapide || (editing
+      ? JSON.stringify([draft.date, draft.piece, draft.libelle, draft.lignes]) !==
+        JSON.stringify([editing.date, editing.piece, editing.libelle, editing.lignes.map((l) => ({ ...l }))])
+      : !vide));
+  usePageActions({
+    ajouter: editing
+      ? { run: onDone, titre: 'Saisir une nouvelle pièce', inactif: modifie }
+      : { run: () => (vide ? pieceRef.current?.focus() : addLigne(true)), titre: vide ? 'Saisir une nouvelle pièce' : 'Ajouter une ligne' },
+    supprimer: editing && {
+      run: () => setConfirmDelete(true),
+      inactif: locked,
+      titre: validee ? 'Une écriture validée ne se supprime pas' : ferme ? 'Ce journal est fermé' : 'Supprimer ce brouillard',
+    },
+    modifie,
+  });
+
   const onKeyDown = (e: React.KeyboardEvent) => {
     if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
       e.preventDefault();
@@ -330,23 +515,39 @@ function EcritureForm({
   };
 
   return (
-    <section className="card mb-4 overflow-hidden" onKeyDown={onKeyDown} aria-label="Écriture">
+    <section className={clsx('card mb-4 overflow-hidden', !editing && 'print:hidden')} onKeyDown={onKeyDown} aria-label="Écriture">
       <div className="flex flex-wrap items-center gap-3 border-b border-line px-5 py-3">
         <JournalCode journal={journal} />
         <h2 className="font-bold">
-          {editing ? (locked ? `Écriture ${editing.numero}` : 'Modifier le brouillard') : 'Nouvelle écriture'}
+          {editing ? (validee ? `Écriture ${editing.numero}` : ferme ? 'Brouillard' : 'Modifier le brouillard') : 'Nouvelle écriture'}
         </h2>
         {editing && (
-          <Badge tone={locked ? 'success' : 'warning'}>{locked ? 'Validée' : 'Brouillard'}</Badge>
+          <Badge tone={validee ? 'success' : 'warning'}>{validee ? 'Validée' : 'Brouillard'}</Badge>
         )}
         {editing && (
-          <button className="btn btn-ghost ml-auto h-8 px-2.5 text-[13px]" onClick={onDone}>
+          <button className="btn btn-ghost ml-auto h-8 px-2.5 text-[13px]" onClick={() => proteger(onDone)}>
             <X className="size-3.5" /> Fermer
           </button>
         )}
       </div>
 
-      {locked && editing && (
+      {ferme && (
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line bg-warning-50 px-5 py-3 text-sm" role="status">
+          <Lock className="size-4 shrink-0" />
+          <span className="min-w-0 flex-1 basis-60">Le journal {journal.libelle} est fermé. Rouvrez-le pour modifier cette pièce.</span>
+          <button
+            type="button"
+            className="btn btn-secondary h-9"
+            onClick={() => {
+              compta.saveJournal({ ...journal, actif: true });
+              toast(`Journal ${journal.code} rouvert`);
+            }}
+          >
+            Rouvrir le journal
+          </button>
+        </div>
+      )}
+      {validee && editing && (
         <div className="flex items-center gap-2 bg-success-50 px-5 py-2.5 text-[13px] text-success-600">
           <Lock className="size-3.5" /> Validée par {editing.validePar || '—'}
           {editing.valideLe ? ` le ${formatDate(editing.valideLe.slice(0, 10))}` : ''} : elle ne peut plus être modifiée.
@@ -388,6 +589,7 @@ function EcritureForm({
 
       {!locked && saisieRapideDisponible(journal.type) && (
         <SaisieRapide
+          onSaisie={setRapide}
           key={rapideKey}
           journal={journal}
           libelle={draft.libelle}
@@ -402,12 +604,12 @@ function EcritureForm({
       <div className="mt-4 overflow-x-auto">
         <table className="w-full min-w-[760px] text-sm">
           <thead>
-            <tr className="text-left text-[11.5px] font-bold uppercase tracking-[0.06em] text-muted">
-              <th className="w-[13.5rem] border-y border-line bg-paper px-3 py-2 pl-5">Compte</th>
-              <th className="border-y border-line bg-paper px-3 py-2">Libellé de la ligne</th>
-              <th className="w-40 border-y border-line bg-paper px-3 py-2 text-right">Débit</th>
-              <th className="w-40 border-y border-line bg-paper px-3 py-2 text-right">Crédit</th>
-              <th className="w-12 border-y border-line bg-paper px-2 py-2" />
+            <tr className="text-left text-[13px] font-semibold text-brand-800">
+              <th className="w-[13.5rem] border-y border-line bg-brand-100 px-3 py-2 pl-5">Compte</th>
+              <th className="border-y border-line bg-brand-100 px-3 py-2">Libellé de la ligne</th>
+              <th className="w-40 border-y border-line bg-brand-100 px-3 py-2 text-right">Débit</th>
+              <th className="w-40 border-y border-line bg-brand-100 px-3 py-2 text-right">Crédit</th>
+              <th className="w-12 border-y border-line bg-brand-100 px-2 py-2" />
             </tr>
           </thead>
           <tbody>
@@ -567,7 +769,10 @@ function SaisieRapide({
   journal,
   libelle,
   onFill,
+  onSaisie,
 }: {
+  /** Tells whether an amount is typed here. */
+  onSaisie: (enCours: boolean) => void;
   journal: Journal;
   libelle: string;
   onFill: (lignes: LigneEcriture[], libelle: string) => void;
@@ -582,6 +787,7 @@ function SaisieRapide({
   const [timbre, setTimbre] = useState(journal.type === 'ventes');
   const [compteHT, setCompteHT] = useState(journal.type === 'ventes' ? COMPTES.ventes : COMPTES.achats);
   const [creating, setCreating] = useState(false);
+  useEffect(() => onSaisie(montant > 0), [montant, onSaisie]);
 
   const choices = tiers.filter((t) => t.type === kind && t.actif);
   const chosen = choices.find((t) => t.id === tiersId);
@@ -608,9 +814,9 @@ function SaisieRapide({
   };
 
   return (
-    <div className="mx-5 mt-4 rounded-2xl border border-dashed border-brand-200 bg-gradient-to-br from-brand-50/70 to-gold-50/50 p-4">
+    <div className="mx-5 mt-4 rounded-2xl border border-dashed print:hidden border-brand-200 dark:border-line-strong bg-gradient-to-br from-brand-50/70 to-accent-50/50 p-4">
       <div className="mb-3 flex flex-wrap items-center gap-2">
-        <span className="grid size-7 place-items-center rounded-lg bg-gold-500 text-brand-950">
+        <span className="grid size-7 place-items-center rounded-lg bg-accent-500 text-brand-950">
           <Sparkles className="size-4" />
         </span>
         <p className="text-sm font-bold">Saisie rapide</p>
@@ -691,7 +897,7 @@ function SaisieRapide({
                     onClick={() => setTaux(r)}
                     className={clsx(
                       'num h-full flex-1 whitespace-nowrap rounded-md px-2.5 text-[13px] font-semibold transition-colors',
-                      taux === r ? 'bg-brand-900 text-white' : 'text-ink-soft hover:bg-paper',
+                      taux === r ? 'bg-brand-600 text-white dark:bg-brand-900' : 'text-ink-soft hover:bg-paper',
                     )}
                     aria-pressed={taux === r}
                   >
@@ -705,7 +911,7 @@ function SaisieRapide({
             </Field>
           </>
         )}
-        <button type="button" className="btn btn-gold h-10" disabled={montant <= 0} onClick={fill}>
+        <button type="button" className="btn btn-accent h-10" disabled={montant <= 0} onClick={fill}>
           <Wand2 className="size-4" /> Remplir les lignes
         </button>
       </div>
@@ -811,13 +1017,13 @@ function Folio({
         <div className="overflow-x-auto">
           <table className="w-full min-w-[720px] text-sm">
             <thead>
-              <tr className="text-left text-[11.5px] font-bold uppercase tracking-[0.06em] text-muted">
-                <th className="border-b border-line bg-paper px-4 py-2 pl-5">N°</th>
-                <th className="border-b border-line bg-paper px-4 py-2">Date</th>
-                <th className="border-b border-line bg-paper px-4 py-2">Pièce</th>
-                <th className="border-b border-line bg-paper px-4 py-2">Libellé</th>
-                <th className="border-b border-line bg-paper px-4 py-2 text-right">Débit</th>
-                <th className="border-b border-line bg-paper px-4 py-2 text-right">Crédit</th>
+              <tr className="text-left text-[13px] font-semibold text-brand-800">
+                <th className="border-b border-line bg-brand-100 px-4 py-2 pl-5">N°</th>
+                <th className="border-b border-line bg-brand-100 px-4 py-2">Date</th>
+                <th className="border-b border-line bg-brand-100 px-4 py-2">Pièce</th>
+                <th className="border-b border-line bg-brand-100 px-4 py-2">Libellé</th>
+                <th className="border-b border-line bg-brand-100 px-4 py-2 text-right">Débit</th>
+                <th className="border-b border-line bg-brand-100 px-4 py-2 text-right">Crédit</th>
               </tr>
             </thead>
             <tbody>
@@ -829,7 +1035,7 @@ function Folio({
                     onClick={() => onOpen(e.id)}
                     className={clsx(
                       'cursor-pointer transition-colors',
-                      e.id === selectedId ? 'bg-brand-50 shadow-[inset_3px_0_0_var(--color-gold-500)]' : 'hover:bg-brand-50/60',
+                      e.id === selectedId ? 'bg-brand-50 shadow-[inset_3px_0_0_var(--color-accent-500)]' : 'hover:bg-brand-50/60',
                     )}
                   >
                     <td className="border-b border-line/70 px-4 py-2.5 pl-5">
@@ -853,7 +1059,7 @@ function Folio({
             </tbody>
             <tfoot>
               <tr className="font-bold">
-                <td colSpan={4} className="px-4 py-3 pl-5 text-right text-[12.5px] uppercase tracking-wide text-muted">
+                <td colSpan={4} className="px-4 py-3 pl-5 text-right text-[13px] text-muted">
                   Total du mois
                 </td>
                 <td className="num px-4 py-3 text-right">{formatMontant(total.debit)}</td>

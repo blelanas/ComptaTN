@@ -1,5 +1,5 @@
 import clsx from 'clsx';
-import { CheckCircle2, FileUp, History, Lock, Plus, Save, Trash2, TriangleAlert } from 'lucide-react';
+import { CheckCircle2, History, Lock, Plus, Save, Trash2, TriangleAlert } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Badge, ConfirmDialog, PageHeader, useToast } from '@/components/ui';
@@ -19,7 +19,9 @@ import { MontantInput } from '@/features/saisie/MontantInput';
 import { AccountPicker, ComptaGate, useAccountLabel } from '@/features/saisie/shared';
 import { useCompta } from '@/features/saisie/store';
 import { formatDate } from '@/features/societes/model';
+import { usePageActions } from '@/layout/actions';
 import { useCompany } from '@/lib/company';
+import { csvMontant, download, toCsv } from '@/lib/csv';
 import { errorMessage } from '@/lib/errors';
 import { formatMontant } from '@/lib/money';
 import { useCurrentUser } from '@/lib/session';
@@ -88,6 +90,7 @@ function Editeur({ journalCode, cible, autres }: { journalCode: string; cible: E
   const [info, setInfo] = useState<{ tone: 'brand' | 'warning'; text: string } | null>(null);
   const [rejets, setRejets] = useState<LigneImport[]>([]);
   const [confirm, setConfirm] = useState<null | 'report' | 'supprimer'>(null);
+  const [initiales, setInitiales] = useState(() => JSON.stringify(cible?.lignes ?? []));
 
   const precedent = exercicePrecedent(exercice, company.exercices);
   const verrouillee = cible?.statut === 'validee';
@@ -170,6 +173,7 @@ function Editeur({ journalCode, cible, autres }: { journalCode: string; cible: E
     setBusy(true);
     try {
       const saved = await saveEcriture(draft, cible, valider);
+      setInitiales(JSON.stringify(remplies));
       toast(saved.statut === 'validee' ? `Balance d’ouverture validée · n° ${saved.numero}` : 'Balance d’ouverture enregistrée en brouillard');
     } catch (e) {
       toast(errorMessage(e), 'danger');
@@ -190,6 +194,25 @@ function Editeur({ journalCode, cible, autres }: { journalCode: string; cible: E
       setBusy(false);
     }
   };
+
+  const exporter = () =>
+    download(
+      `balance-ouverture-${company.code}-${exercice.annee}.csv`,
+      toCsv([['Compte', 'Débit', 'Crédit'], ...remplies.map((l) => [l.compte, csvMontant(l.debit), csvMontant(l.credit)])]),
+    );
+  const figee = 'La balance d’ouverture est validée : elle ne se modifie plus';
+
+  usePageActions({
+    ajouter: verrouillee
+      ? { run: () => {}, titre: figee, inactif: true }
+      : { run: () => setLignes((ls) => [...ls, emptyLigne()]), titre: 'Ajouter une ligne' },
+    supprimer: cible && !verrouillee && { run: () => setConfirm('supprimer'), titre: 'Supprimer la balance d’ouverture', inactif: busy },
+    importer: verrouillee
+      ? { run: () => {}, titre: figee, inactif: true }
+      : { run: () => fileRef.current?.click(), titre: 'Importer un fichier CSV : compte ; débit ; crédit', inactif: busy },
+    exporter: remplies.length > 0 && { run: exporter, titre: 'Exporter la balance d’ouverture pour Excel' },
+    modifie: !verrouillee && JSON.stringify(remplies) !== initiales,
+  });
 
   return (
     <>
@@ -212,9 +235,6 @@ function Editeur({ journalCode, cible, autres }: { journalCode: string; cible: E
                   <History className="size-4" /> Reprendre l’exercice {precedent.annee}
                 </button>
               )}
-              <button className="btn btn-secondary" disabled={busy} onClick={() => fileRef.current?.click()}>
-                <FileUp className="size-4" /> Importer un fichier
-              </button>
               <input
                 ref={fileRef}
                 type="file"
@@ -256,7 +276,7 @@ function Editeur({ journalCode, cible, autres }: { journalCode: string; cible: E
       {!cible && !info && (
         <div className="mb-4 rounded-xl border border-line bg-surface p-4 text-sm text-ink-soft">
           Saisissez le solde de chaque compte au {formatDate(exercice.debut)}
-          {precedent ? `, reprenez-les de l’exercice ${precedent.annee}` : ''} ou importez la balance de votre ancien logiciel (fichier
+          {precedent ? `, reprenez-les de l’exercice ${precedent.annee}` : ''} ou importez la balance de votre ancien logiciel (bouton Importer, fichier
           CSV : <span className="font-mono">compte ; débit ; crédit</span>). Comptes de bilan seulement (classes 1 à 5).
         </div>
       )}
@@ -370,7 +390,7 @@ function Editeur({ journalCode, cible, autres }: { journalCode: string; cible: E
                       <Plus className="size-3.5" /> Ajouter une ligne
                     </button>
                   )}
-                  <span className="float-right pt-1.5 text-[12.5px] font-bold uppercase tracking-wide text-muted">
+                  <span className="float-right pt-1.5 text-[13px] font-semibold text-muted">
                     Total ({remplies.length} compte{remplies.length > 1 ? 's' : ''})
                   </span>
                 </td>

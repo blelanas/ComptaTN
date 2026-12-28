@@ -43,7 +43,7 @@ const COPY: Record<AuthMode, { title: string; subtitle: string; submit: string }
 
 const TIPS = [
   { title: 'Plan SCE prêt à l’emploi', text: 'Le plan comptable tunisien est installé dès la création de votre société.' },
-  { title: 'Fiscalité calculée pour vous', text: 'TVA 19 / 13 / 7 %, timbre et retenue à la source, sans calculatrice.' },
+  { title: 'TVA et timbre calculés pour vous', text: 'Tapez le hors taxe, choisissez 19, 13 ou 7 % : l’écriture se remplit.' },
   { title: 'Plusieurs sociétés, un seul compte', text: 'Passez d’un dossier à l’autre en un clic, chacun avec ses exercices.' },
   { title: 'Travaillez à plusieurs', text: 'Invitez votre comptable ou vos collaborateurs sur la même société.' },
 ];
@@ -58,14 +58,14 @@ function SidePanel() {
   }, []);
 
   return (
-    <div className="relative hidden overflow-hidden lg:sticky lg:top-0 lg:h-screen bg-[linear-gradient(160deg,#081633_0%,#0B1F44_55%,#0C2747_100%)] text-white lg:flex lg:flex-col">
+    <div className="relative hidden overflow-hidden lg:sticky lg:top-0 lg:h-screen bg-[linear-gradient(160deg,#17123F_0%,#1E1753_55%,#3A2C9B_100%)] text-white lg:flex lg:flex-col">
       <div aria-hidden className="bg-grid-light absolute inset-0 [mask-image:radial-gradient(ellipse_at_60%_45%,black,transparent_75%)]" />
       <div aria-hidden className="animate-drift absolute -left-24 top-1/4 size-[26rem] rounded-full bg-brand-500/30 blur-3xl" />
-      <div aria-hidden className="animate-drift absolute -bottom-28 right-[-4rem] size-96 rounded-full bg-gold-500/25 blur-3xl" style={delay(-8000)} />
-      {/* The gold curve of the logo, large and faint. */}
+      <div aria-hidden className="animate-drift absolute -bottom-28 right-[-4rem] size-96 rounded-full bg-accent-500/25 blur-3xl" style={delay(-8000)} />
+      {/* The curve of the logo, large and faint. */}
       <svg aria-hidden viewBox="0 0 44 37" className="absolute -right-24 top-24 w-[34rem] opacity-[0.07]">
         <path
-          fill="var(--color-gold-500)"
+          fill="var(--color-accent-500)"
           d="M0.2 36.8C5 29.5 16 27 24 24.4 33 21.5 42 15 43.5 4.5 42.6 14.5 35 21.5 25 25.6 16 29.2 6 30.5 0.2 36.8Z"
         />
       </svg>
@@ -82,7 +82,7 @@ function SidePanel() {
             <div className="animate-float rounded-2xl border border-white/10 bg-white/[0.07] p-5 shadow-[0_30px_70px_-30px_rgb(0_0_0/0.7)] backdrop-blur-md" style={{ animationDuration: '8s' }}>
               <div className="flex items-center justify-between">
                 <div>
-                  <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-gold-400">Tableau de bord</p>
+                  <p className="text-xs font-semibold text-accent-400">Tableau de bord</p>
                   <p className="mt-0.5 font-semibold">Atlas Conseil SARL · 2026</p>
                 </div>
                 <span className="flex items-center gap-1.5 rounded-full bg-emerald-400/15 px-2.5 py-1 text-[11px] font-semibold text-emerald-200">
@@ -113,7 +113,7 @@ function SidePanel() {
                 {[38, 52, 46, 64, 58, 72, 66, 84, 78, 92].map((h, i) => (
                   <div
                     key={i}
-                    className={clsx('animate-grow-y flex-1 rounded-t-md', i === 9 ? 'bg-gold-500' : 'bg-white/25')}
+                    className={clsx('animate-grow-y flex-1 rounded-t-md', i === 9 ? 'bg-accent-500' : 'bg-white/25')}
                     style={{ height: `${h}%`, ...delay(500 + i * 70) }}
                   />
                 ))}
@@ -124,22 +124,22 @@ function SidePanel() {
 
           <div className="animate-rise absolute -right-6 -top-7 xl:-right-12" style={delay(900)}>
             <div className="animate-float flex items-center gap-2.5 rounded-xl border border-white/10 bg-brand-950/85 px-3 py-2 shadow-pop backdrop-blur" style={delay(-2000)}>
-              <span className="grid size-7 place-items-center rounded-lg bg-gold-500 text-brand-950">
+              <span className="grid size-7 place-items-center rounded-lg bg-accent-500 text-brand-950">
                 <FileCheck2 className="size-4" />
               </span>
               <span className="text-xs leading-tight">
-                <span className="block font-bold">Déclaration de mai</span>
-                <span className="text-white/60">TVA et retenues prêtes</span>
+                <span className="block font-bold">Balance équilibrée</span>
+                <span className="text-white/60">Débit et crédit égaux</span>
               </span>
             </div>
           </div>
 
           <div className="animate-rise absolute -bottom-7 -left-6 xl:-left-12" style={delay(1150)}>
-            <div className="animate-float rounded-xl border border-white/10 bg-white px-3 py-2 text-ink shadow-pop" style={delay(-4500)}>
-              <p className="text-[10px] font-bold uppercase tracking-wider text-faint">Compte créé</p>
+            <div className="animate-float rounded-xl border border-white/10 bg-white px-3 py-2 text-brand-950 shadow-pop" style={delay(-4500)}>
+              <p className="text-[11px] font-semibold text-brand-950/60">Compte créé</p>
               <p className="mt-0.5 flex items-center gap-2 text-xs">
                 <span className="num font-mono font-bold">40100186</span>
-                <span className="text-muted">Fournisseur Sahel</span>
+                <span className="text-brand-950/70">Fournisseur Sahel</span>
               </p>
             </div>
           </div>
@@ -149,10 +149,10 @@ function SidePanel() {
         {/* Headline + rotating highlight */}
         <div className="animate-rise relative" style={delay(300)}>
           <p className="max-w-md text-[34px] font-extrabold leading-[1.1] tracking-tight">
-            Vos comptes, <span className="text-gold-400">sous bonne garde.</span>
+            Vos comptes, <span className="text-accent-400">sous bonne garde.</span>
           </p>
           <div className="mt-6 flex max-w-md items-start gap-3 rounded-2xl border border-white/10 bg-white/[0.05] p-4">
-            <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-gold-500/15 text-gold-400">
+            <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-accent-500/15 text-accent-400">
               <Sparkles className="size-[18px]" />
             </span>
             <div key={tip} className="animate-fade min-h-[42px]">
@@ -162,7 +162,7 @@ function SidePanel() {
           </div>
           <div className="mt-4 flex gap-1.5" aria-hidden>
             {TIPS.map((_, i) => (
-              <span key={i} className={clsx('h-1 rounded-full transition-all duration-500', i === tip ? 'w-6 bg-gold-500' : 'w-2 bg-white/20')} />
+              <span key={i} className={clsx('h-1 rounded-full transition-all duration-500', i === tip ? 'w-6 bg-accent-500' : 'w-2 bg-white/20')} />
             ))}
           </div>
         </div>
@@ -201,7 +201,8 @@ export default function AuthPage({ mode }: { mode: AuthMode }) {
 
   const from = (location.state as { from?: string } | null)?.from ?? '/app';
   const copy = COPY[mode];
-  const unavailable = session.cloudAvailable === false;
+  const noServer = session.cloud === 'absent';
+  const connecting = session.cloud === 'checking';
 
   if (session.state.status === 'signed-in') return <Navigate to={from} replace />;
 
@@ -254,7 +255,7 @@ export default function AuthPage({ mode }: { mode: AuthMode }) {
 
       <div className="relative flex min-h-screen flex-col overflow-hidden px-4 py-5 sm:px-8">
         <div aria-hidden className="bg-grid absolute inset-0 [mask-image:radial-gradient(ellipse_at_50%_40%,black,transparent_70%)]" />
-        <div aria-hidden className="animate-drift absolute -right-24 -top-24 size-80 rounded-full bg-gold-100/80 blur-3xl" />
+        <div aria-hidden className="animate-drift absolute -right-24 -top-24 size-80 rounded-full bg-accent-100/80 blur-3xl" />
         <div aria-hidden className="animate-drift absolute -bottom-32 -left-20 size-96 rounded-full bg-brand-100/70 blur-3xl" style={delay(-6000)} />
 
         {/* Top bar */}
@@ -298,7 +299,21 @@ export default function AuthPage({ mode }: { mode: AuthMode }) {
           <h1 className="mt-5 text-[26px] font-extrabold tracking-tight">{copy.title}</h1>
           <p className="mt-1 text-sm text-muted">{copy.subtitle}</p>
 
-          {unavailable && (
+          {session.cloud === 'unreachable' && (
+            <div className="mt-6">
+              <Alert tone="danger">
+                <p>
+                  Connexion au serveur impossible. Vérifiez votre connexion internet ; si le problème continue, désactivez votre bloqueur
+                  de publicité pour ce site.
+                </p>
+                <button type="button" onClick={session.retryCloud} className="mt-1.5 font-semibold underline">
+                  Réessayer
+                </button>
+              </Alert>
+            </div>
+          )}
+
+          {noServer && (
             <div className="mt-6">
               <Alert tone="info">
                 Firebase n’est pas configuré sur cette version de développement : la connexion est indisponible. Vous
@@ -388,10 +403,10 @@ export default function AuthPage({ mode }: { mode: AuthMode }) {
 
               {error && <Alert tone="danger">{error}</Alert>}
 
-              <button type="submit" className="btn btn-primary btn-lg w-full" disabled={busy || unavailable}>
-                {busy ? <Spinner /> : null}
+              <button type="submit" className="btn btn-primary btn-lg w-full" disabled={busy || session.cloud !== 'ready'}>
+                {busy || connecting ? <Spinner /> : null}
                 {copy.submit}
-                {!busy && <ArrowRight className="size-4" />}
+                {!busy && !connecting && <ArrowRight className="size-4" />}
               </button>
             </form>
           )}
@@ -415,7 +430,7 @@ export default function AuthPage({ mode }: { mode: AuthMode }) {
           </p>
 
           {/* Local mode exists only for development without Firebase; the deployed site never shows it. */}
-          {unavailable && mode !== 'reset' && (
+          {noServer && mode !== 'reset' && (
             <>
               <div className="my-6 flex items-center gap-3 text-xs text-faint">
                 <span className="h-px flex-1 bg-line" /> ou <span className="h-px flex-1 bg-line" />
@@ -434,7 +449,7 @@ export default function AuthPage({ mode }: { mode: AuthMode }) {
           <div className="flex flex-wrap justify-center gap-2">
             {[
               { icon: BookOpen, label: 'Plan SCE tunisien' },
-              { icon: Percent, label: 'TVA · Timbre · Retenue' },
+              { icon: Percent, label: 'TVA et timbre calculés' },
               { icon: Lock, label: 'Connexion sécurisée' },
             ].map((t, i) => (
               <span
@@ -442,7 +457,7 @@ export default function AuthPage({ mode }: { mode: AuthMode }) {
                 className="animate-rise flex items-center gap-1.5 rounded-full border border-line bg-surface/80 px-3 py-1.5 font-medium text-ink-soft"
                 style={delay(400 + i * 100)}
               >
-                <t.icon className="size-3.5 text-gold-600" /> {t.label}
+                <t.icon className="size-3.5 text-accent-600" /> {t.label}
               </span>
             ))}
           </div>

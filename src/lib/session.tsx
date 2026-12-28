@@ -1,8 +1,9 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import { ToastProvider } from '@/components/ui';
 import { FullPageLoader } from '@/components/FullPageLoader';
 import { createLocalRepository, DEMO_UID } from './repository.local';
+import { rechargerUneFois } from './recharger';
 import type { Repository } from './repository';
 import type { FirebaseServices, User } from './firebase';
 
@@ -21,10 +22,16 @@ export type SessionState =
   | { status: 'demo'; user: SessionUser }
   | { status: 'signed-in'; user: SessionUser };
 
+/**
+ * The server behind this site: `absent` only in local development without
+ * Firebase (local mode), `unreachable` when the connection failed (try again).
+ */
+export type CloudState = 'checking' | 'ready' | 'absent' | 'unreachable';
+
 interface SessionValue {
   state: SessionState;
-  /** False when Firebase is not configured here (local development): only the demo works. */
-  cloudAvailable: boolean | null;
+  cloud: CloudState;
+  retryCloud: () => void;
   /** Data access for the current session; null when signed out. */
   repo: Repository | null;
   signIn: (email: string, password: string) => Promise<void>;
@@ -65,7 +72,10 @@ function toSessionUser(u: User): SessionUser {
 
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [fb, setFb] = useState<{ mod: FirebaseModule; services: FirebaseServices } | null>(null);
-  const [cloudAvailable, setCloudAvailable] = useState<boolean | null>(null);
+  const [cloud, setCloud] = useState<CloudState>('checking');
+  const [attempt, setAttempt] = useState(0);
+  /** False while the Firebase code itself could not be downloaded. */
+  const codeLoaded = useRef(false);
   /** undefined = not known yet, null = signed out. */
   const [firebaseUser, setFirebaseUser] = useState<User | null | undefined>(undefined);
   /** Bumped when the Firebase user object changes in place (profile, verification). */
@@ -77,15 +87,16 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     let unsubscribe = () => {};
     import('./firebase')
       .then(async (mod) => {
+        codeLoaded.current = true;
         const services = await mod.getFirebase();
         if (cancelled) return;
         if (!services) {
-          setCloudAvailable(false);
+          setCloud('absent');
           setFirebaseUser(null);
           return;
         }
         setFb({ mod, services });
-        setCloudAvailable(true);
+        setCloud('ready');
         unsubscribe = mod.onAuthStateChanged(services.auth, (u) => {
           setFirebaseUser(u);
           setUserVersion((v) => v + 1);
@@ -93,24 +104,36 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       })
       .catch(() => {
         if (cancelled) return;
-        setCloudAvailable(false);
+        // Its file is gone after an update of the site: get the new version.
+        if (!codeLoaded.current && rechargerUneFois()) return;
+        setCloud('unreachable');
         setFirebaseUser(null);
       });
     return () => {
       cancelled = true;
       unsubscribe();
     };
+  }, [attempt]);
+
+  const retryCloud = useCallback(() => {
+    // Browsers may remember a failed module download: only a reload tries it again.
+    if (!codeLoaded.current) {
+      window.location.reload();
+      return;
+    }
+    setCloud('checking');
+    setAttempt((n) => n + 1);
   }, []);
 
   const state = useMemo<SessionState>(() => {
     if (firebaseUser) return { status: 'signed-in', user: toSessionUser(firebaseUser) };
     // Local mode only exists where Firebase is not configured (development).
-    if (demo && cloudAvailable === false) return { status: 'demo', user: DEMO_USER };
+    if (demo && cloud === 'absent') return { status: 'demo', user: DEMO_USER };
     if (firebaseUser === undefined) return { status: 'loading' };
     return { status: 'signed-out' };
     // userVersion: the Firebase user is mutated in place by reload()/updateProfile().
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [firebaseUser, demo, cloudAvailable, userVersion]);
+  }, [firebaseUser, demo, cloud, userVersion]);
 
   const who = state.status === 'signed-in' || state.status === 'demo' ? `${state.user.uid}|${state.user.nom}` : null;
   const repo = useMemo<Repository | null>(() => {
@@ -122,14 +145,15 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, [state.status, who, fb]);
 
   const requireFirebase = useCallback(() => {
-    if (!fb) throw new Error('La connexion n’est pas disponible sur cette version. Utilisez la démo.');
+    if (!fb) throw new Error('Connexion au serveur impossible. Vérifiez votre connexion internet, puis réessayez.');
     return fb;
   }, [fb]);
 
   const value = useMemo<SessionValue>(
     () => ({
       state,
-      cloudAvailable,
+      cloud,
+      retryCloud,
       repo,
       signIn: async (email, password) => {
         const { mod, services } = requireFirebase();
@@ -167,7 +191,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         if (fb && fb.services.auth.currentUser) await fb.mod.signOut(fb.services.auth);
       },
     }),
-    [state, cloudAvailable, repo, requireFirebase, fb],
+    [state, cloud, retryCloud, repo, requireFirebase, fb],
   );
 
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;

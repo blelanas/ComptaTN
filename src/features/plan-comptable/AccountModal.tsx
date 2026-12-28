@@ -160,7 +160,7 @@ export function AccountModal({
                   Classe {preview.classe} · {classLabel(preview.classe)}
                 </Pill>
                 {preview.type && <Pill tone="neutral">{preview.type}</Pill>}
-                {preview.tiers && <Pill tone="gold">Tiers · lettrable</Pill>}
+                {preview.tiers && <Pill tone="accent">Tiers · lettrable</Pill>}
               </div>
             </>
           ) : (
@@ -185,7 +185,7 @@ export function AccountModal({
 const PILL_TONES = {
   brand: 'bg-brand-50 text-brand-700',
   neutral: 'bg-ink/[0.06] text-ink-soft',
-  gold: 'bg-gold-50 text-gold-700',
+  accent: 'bg-accent-50 text-accent-700',
 };
 
 function Pill({ tone, children }: { tone: keyof typeof PILL_TONES; children: ReactNode }) {

@@ -6,11 +6,12 @@ import { PageHeader } from '@/components/ui';
 import { normalize } from '@/features/plan-comptable/accounts';
 import { ComptaGate } from '@/features/saisie/shared';
 import { useCompta } from '@/features/saisie/store';
+import { usePageActions } from '@/layout/actions';
 import { download } from '@/lib/csv';
 import { useCompany } from '@/lib/company';
 import { formatMontant } from '@/lib/money';
 import { balance, balanceEquilibree, balanceToCsv, mouvementsParCompte, type LigneBalance, type NiveauBalance } from './calculs';
-import { ExportActions, Montant, PeriodeFilters, periodeLabel, PrintTitle, TH, useJournauxAN, useLibelles, usePeriode } from './shared';
+import { Montant, PeriodeFilters, periodeLabel, PrintTitle, TH, useJournauxAN, useLibelles, usePeriode } from './shared';
 
 export default function BalancePage() {
   return (
@@ -84,7 +85,7 @@ function BalanceView() {
       onClick={kind === 'compte' ? () => openGrandLivre(l.compte) : undefined}
       title={kind === 'compte' ? 'Voir le grand livre' : undefined}
     >
-      <td className={clsx('border-b border-line/60 px-3 py-2', kind === 'compte' ? 'font-mono text-[13px] font-semibold' : 'text-[12.5px] uppercase tracking-wide text-muted')}>
+      <td className={clsx('border-b border-line/60 px-3 py-2', kind === 'compte' ? 'font-mono text-[13px] font-semibold' : 'text-[13px] text-muted')}>
         {kind === 'compte' ? l.compte : kind === 'classe' ? `Total classe ${l.compte}` : 'Total général'}
       </td>
       <td className="max-w-[22rem] truncate border-b border-line/60 px-3 py-2">{kind === 'total' ? '' : l.libelle}</td>
@@ -97,23 +98,25 @@ function BalanceView() {
       <Montant value={l.debit} className="border-b border-line/60" strong={kind !== 'compte'} />
       <Montant value={l.credit} className="border-b border-line/60" strong={kind !== 'compte'} />
       <Montant value={l.soldeDebit} className="border-b border-line/60 text-brand-800" strong />
-      <Montant value={l.soldeCredit} className="border-b border-line/60 text-gold-700" strong />
+      <Montant value={l.soldeCredit} className="border-b border-line/60 text-accent-700" strong />
     </tr>
   );
 
   const title = type === 'generale' ? 'Balance générale' : `Balance ${type === 'clients' ? 'clients' : 'fournisseurs'}`;
+
+  usePageActions({
+    ouvrir: { run: () => navigate('/app/comptabilite/grand-livre'), titre: 'Ouvrir le grand livre de tous les comptes' },
+    exporter: result.lignes.length > 0 && {
+      run: () => download(`balance-${type}-${company.code}-${exercice.annee}.csv`, balanceToCsv(result, sixColonnes)),
+      titre: 'Exporter la balance pour Excel',
+    },
+  });
 
   return (
     <>
       <PageHeader
         title="Balance"
         description={`Exercice ${exercice.annee} · ${periodeLabel(periode)}`}
-        actions={
-          <ExportActions
-            disabled={result.lignes.length === 0}
-            onExport={() => download(`balance-${type}-${company.code}-${exercice.annee}.csv`, balanceToCsv(result, sixColonnes))}
-          />
-        }
       />
       <PrintTitle title={title} periode={periode} />
 

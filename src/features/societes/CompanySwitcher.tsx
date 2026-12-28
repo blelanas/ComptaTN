@@ -1,117 +1,157 @@
 import clsx from 'clsx';
-import { Check, ChevronDown, Plus, Settings } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { Building2, Check, ChevronDown, Plus, Settings } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Modal, useToast } from '@/components/ui';
+import { useFermeture } from '@/components/useFermeture';
+import { useShell } from '@/layout/shell';
 import { useCompany } from '@/lib/company';
 import { InvitationCard } from './InvitationCard';
+import { formatDate, sortExercices } from './model';
 import { NewCompanyForm } from './NewCompanyForm';
 
-/** Top-bar button: current company, one-click switch, new company, pending invitations. */
-export function CompanySwitcher() {
-  const { companies, company, switchCompany, invitations } = useCompany();
-  const [open, setOpen] = useState(false);
-  const [creating, setCreating] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
+/**
+ * Menu-bar button: current company and exercice. Opens the list of companies,
+ * the exercices, « Nouvelle société » and the pending invitations. Controlled by
+ * the shell, because the Fichier menu opens it too.
+ */
+export function CompanySwitcher({
+  open,
+  setOpen,
+  creating,
+  setCreating,
+}: {
+  open: boolean;
+  setOpen: (open: boolean) => void;
+  creating: boolean;
+  setCreating: (open: boolean) => void;
+}) {
+  const { companies, company, switchCompany, invitations, exercice, setExercice } = useCompany();
+  const ref = useFermeture(open, () => setOpen(false));
+  const { proteger } = useShell();
   const navigate = useNavigate();
   const toast = useToast();
 
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
-    };
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
-    document.addEventListener('mousedown', onDown);
-    document.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('mousedown', onDown);
-      document.removeEventListener('keydown', onKey);
-    };
-  }, [open]);
-
   return (
-    <div className="relative min-w-0" ref={ref}>
+    <div className="min-w-0 sm:relative" ref={ref}>
       <button
-        className="relative flex h-10 min-w-0 items-center gap-2.5 rounded-[10px] border border-line-strong bg-surface pl-1.5 pr-3 text-left hover:bg-paper"
-        onClick={() => setOpen((o) => !o)}
+        type="button"
+        className="relative flex h-12 min-w-0 max-w-full items-center gap-2.5 rounded-xl bg-white/10 pl-1.5 pr-2.5 text-left text-white transition-colors hover:bg-white/15"
+        onClick={() => setOpen(!open)}
         aria-expanded={open}
         aria-haspopup="menu"
-        title="Changer de société"
+        aria-label={`Société ${company.raisonSociale}, exercice ${exercice.annee}. Changer de société ou d’exercice`}
+        title={`${company.raisonSociale}, exercice du ${formatDate(exercice.debut)} au ${formatDate(exercice.fin)}`}
       >
-        <span className="grid size-7 shrink-0 place-items-center rounded-md bg-brand-900 text-xs font-bold text-gold-400">
-          {company.code}
+        <span className="hidden size-9 shrink-0 place-items-center rounded-lg bg-accent-500 text-brand-950 sm:grid lg:hidden xl:grid">
+          <Building2 className="size-5" />
         </span>
-        <span className="hidden min-w-0 sm:block">
-          <span className="block max-w-[14rem] truncate text-sm font-semibold leading-tight">{company.raisonSociale}</span>
-          <span className="block truncate text-[11px] text-muted">
-            {company.matriculeFiscal ? `MF ${company.matriculeFiscal}` : 'Matricule fiscal à compléter'}
+        <span className="flex min-w-0 flex-col pl-1 leading-tight sm:pl-0 lg:pl-1 xl:pl-0">
+          <span className="truncate text-[15px] font-semibold sm:max-w-[13rem] lg:max-w-[7rem] xl:max-w-[9rem] 2xl:max-w-[13rem]">
+            {company.raisonSociale}
           </span>
+          <span className="num truncate text-[13px] text-white/70">Exercice {exercice.annee}</span>
         </span>
-        <ChevronDown className="size-4 text-faint" />
+        <ChevronDown className={clsx('size-4 shrink-0 text-accent-500 transition-transform', open && 'rotate-180')} />
         {invitations.length > 0 && (
-          <span className="absolute -right-1.5 -top-1.5 grid size-5 place-items-center rounded-full bg-gold-500 text-[10px] font-bold text-white">
+          <span className="absolute -right-1.5 -top-1.5 grid size-5 place-items-center rounded-full bg-accent-500 text-[11px] font-bold text-brand-950">
             {invitations.length}
           </span>
         )}
       </button>
 
       {open && (
-        <div role="menu" className="absolute left-0 top-full z-40 mt-2 w-80 max-w-[calc(100vw-2rem)] rounded-xl border border-line bg-surface p-2 shadow-pop">
-          <p className="px-2 pb-1 pt-1.5 text-[11px] font-bold uppercase tracking-wider text-faint">Vos sociétés</p>
+        <div
+          role="menu"
+          aria-label="Société et exercice"
+          className="absolute inset-x-2 top-[56px] z-50 max-h-[calc(100dvh-72px)] overflow-y-auto rounded-[14px] border border-line bg-surface p-2 text-ink shadow-pop sm:left-auto sm:right-0 sm:top-[54px] sm:w-80"
+        >
+          <p className="px-2 pb-1 pt-1.5 text-[13px] font-semibold text-muted">Vos sociétés</p>
           <ul className="max-h-72 overflow-y-auto">
             {companies.map((c) => (
               <li key={c.id}>
                 <button
+                  type="button"
                   role="menuitem"
                   className={clsx(
-                    'flex w-full items-center gap-3 rounded-lg px-2 py-2 text-left hover:bg-ink/[0.04]',
+                    'flex w-full items-center gap-3 rounded-lg px-2 py-2 text-left hover:bg-brand-50',
                     c.id === company.id && 'bg-brand-50',
                   )}
                   onClick={() => {
-                    switchCompany(c.id);
                     setOpen(false);
-                    if (c.id !== company.id) {
+                    if (c.id === company.id) return;
+                    proteger(() => {
+                      switchCompany(c.id);
                       navigate('/app');
                       toast(`Société : ${c.raisonSociale}`);
-                    }
+                    });
                   }}
                 >
-                  <span className="grid size-7 shrink-0 place-items-center rounded-md bg-brand-900 text-xs font-bold text-gold-400">
+                  <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-brand-950 text-xs font-bold text-accent-500">
                     {c.code}
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm font-semibold">{c.raisonSociale}</span>
-                    <span className="block truncate text-[11px] text-muted">{c.matriculeFiscal || 'MF à compléter'}</span>
+                    <span className="block truncate text-[15px] font-semibold">{c.raisonSociale}</span>
+                    <span className="block truncate text-[13px] text-muted">
+                      {c.matriculeFiscal ? `MF ${c.matriculeFiscal}` : 'Matricule fiscal à compléter'}
+                    </span>
                   </span>
                   {c.id === company.id && <Check className="size-4 text-brand-600" />}
                 </button>
               </li>
             ))}
           </ul>
-          <div className="mt-1 border-t border-line pt-1">
+
+          <div className="mt-1 border-t border-line px-2 pb-2 pt-2.5">
+            <p className="text-[13px] font-semibold text-muted">Exercice</p>
+            <div className="mt-1.5 flex flex-wrap gap-1.5">
+              {sortExercices(company.exercices).map((ex) => (
+                <button
+                  key={ex.annee}
+                  type="button"
+                  role="menuitemradio"
+                  aria-checked={ex.annee === exercice.annee}
+                  title={`Du ${formatDate(ex.debut)} au ${formatDate(ex.fin)}${ex.statut === 'cloture' ? ' (clôturé)' : ''}`}
+                  className={clsx(
+                    'num h-10 rounded-lg border px-3 text-[15px] font-semibold',
+                    ex.annee === exercice.annee
+                      ? 'border-brand-600 bg-brand-600 text-white dark:border-brand-900 dark:bg-brand-900'
+                      : 'border-line-strong hover:bg-brand-50',
+                  )}
+                  onClick={() => {
+                    setOpen(false);
+                    if (ex.annee !== exercice.annee) proteger(() => setExercice(ex.annee));
+                  }}
+                >
+                  {ex.annee}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="border-t border-line pt-1">
             <button
+              type="button"
               role="menuitem"
-              className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-sm font-medium text-brand-700 hover:bg-brand-50"
+              className="flex min-h-11 w-full items-center gap-2.5 rounded-lg px-2 text-[15px] font-semibold text-brand-700 hover:bg-brand-50"
               onClick={() => {
                 setOpen(false);
-                setCreating(true);
+                proteger(() => setCreating(true));
               }}
             >
-              <Plus className="size-4" /> Nouvelle société
+              <Plus className="size-[18px]" /> Nouvelle société
             </button>
             <Link
               role="menuitem"
               to="/app/parametres"
               onClick={() => setOpen(false)}
-              className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-sm font-medium text-ink-soft hover:bg-ink/[0.04]"
+              className="flex min-h-11 w-full items-center gap-2.5 rounded-lg px-2 text-[15px] font-medium text-ink-soft hover:bg-brand-50"
             >
-              <Settings className="size-4" /> Paramètres de la société
+              <Settings className="size-[18px]" /> Paramètres de la société
             </Link>
           </div>
           {invitations.length > 0 && (
             <div className="mt-1 space-y-2 border-t border-line px-1 pb-1 pt-2">
-              <p className="px-1 text-[11px] font-bold uppercase tracking-wider text-faint">Invitations</p>
+              <p className="px-1 text-[13px] font-semibold text-muted">Invitations</p>
               {invitations.map((inv) => (
                 <InvitationCard key={inv.id} invitation={inv} />
               ))}

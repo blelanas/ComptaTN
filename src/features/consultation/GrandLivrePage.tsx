@@ -8,11 +8,11 @@ import { JournalCode } from '@/features/saisie/JournauxPage';
 import { ComptaGate } from '@/features/saisie/shared';
 import { useCompta } from '@/features/saisie/store';
 import { formatDate } from '@/features/societes/model';
+import { usePageActions } from '@/layout/actions';
 import { download } from '@/lib/csv';
 import { useCompany } from '@/lib/company';
 import { grandLivre, grandLivreToCsv } from './calculs';
 import {
-  ExportActions,
   Montant,
   PeriodeFilters,
   periodeLabel,
@@ -68,17 +68,18 @@ function GrandLivreView() {
   const total = comptes.reduce((s, c) => ({ debit: s.debit + c.debit, credit: s.credit + c.credit }), { debit: 0, credit: 0 });
   const lignes = comptes.reduce((s, c) => s + c.lignes.length, 0);
 
+  usePageActions({
+    exporter: comptes.length > 0 && {
+      run: () => download(`grand-livre-${company.code}-${exercice.annee}.csv`, grandLivreToCsv(comptes, libelle)),
+      titre: 'Exporter le grand livre pour Excel',
+    },
+  });
+
   return (
     <>
       <PageHeader
         title="Grand livre"
         description={`Exercice ${exercice.annee} · ${periodeLabel(periode)}`}
-        actions={
-          <ExportActions
-            disabled={comptes.length === 0}
-            onExport={() => download(`grand-livre-${company.code}-${exercice.annee}.csv`, grandLivreToCsv(comptes, libelle))}
-          />
-        }
       />
       <PrintTitle title="Grand livre" periode={periode} />
 
@@ -111,7 +112,7 @@ function GrandLivreView() {
               key={r.label}
               className={clsx(
                 'rounded-full px-3 py-1 text-[13px] font-semibold transition-colors',
-                de === r.de && a === r.a ? 'bg-brand-900 text-white dark:bg-brand-600' : 'bg-paper text-ink-soft hover:bg-brand-50',
+                de === r.de && a === r.a ? 'bg-brand-600 text-white dark:bg-brand-900' : 'bg-paper text-ink-soft hover:bg-brand-50',
               )}
               onClick={() => set({ de: r.de, a: r.a })}
             >
@@ -204,7 +205,7 @@ function GrandLivreView() {
               ))}
               <tfoot>
                 <tr>
-                  <td colSpan={5} className="px-3 py-3 text-right text-[12.5px] font-bold uppercase tracking-wide text-muted">
+                  <td colSpan={5} className="px-3 py-3 text-right text-[13px] font-semibold text-muted">
                     Total des mouvements
                   </td>
                   <Montant value={total.debit} strong />

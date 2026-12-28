@@ -7,10 +7,11 @@ import { moisDeExercice, moisLabel } from '@/features/saisie/ecritures';
 import { JournalCode } from '@/features/saisie/JournauxPage';
 import { ComptaGate } from '@/features/saisie/shared';
 import { useCompta } from '@/features/saisie/store';
+import { usePageActions } from '@/layout/actions';
 import { csvMontant, download, toCsv } from '@/lib/csv';
 import { useCompany } from '@/lib/company';
 import { centralisateur, type TotalJournal } from './calculs';
-import { ExportActions, Montant, TH, usePeriode } from './shared';
+import { Montant, TH, usePeriode } from './shared';
 
 export default function CentralisateurPage() {
   return (
@@ -62,21 +63,23 @@ function CentralisateurView() {
     </>
   );
 
+  usePageActions({
+    ouvrir: { run: () => navigate('/app/comptabilite/journaux'), titre: 'Ouvrir les journaux' },
+    exporter: mois.length > 0 && { run: exportCsv, titre: 'Exporter le journal centralisateur pour Excel' },
+  });
+
   return (
     <>
       <PageHeader
         title="Journal centralisateur"
         description={`Exercice ${exercice.annee} · totaux de chaque journal, mois par mois · ${brouillards ? 'brouillards compris' : 'écritures validées uniquement'}`}
         actions={
-          <>
             <Link to="/app/comptabilite/journaux" className="btn btn-ghost print:hidden">
               <ArrowLeft className="size-4" /> Journaux
             </Link>
-            <ExportActions disabled={mois.length === 0} onExport={exportCsv} />
-          </>
         }
       />
-      <div className="mb-4 hidden print:block">
+      <div className="print-header mb-4 hidden print:block">
         <p className="text-lg font-bold">
           {company.raisonSociale} — Journal centralisateur {exercice.annee}
         </p>
@@ -169,7 +172,7 @@ function CentralisateurView() {
                   );
                 })}
                 <tr>
-                  <td colSpan={2} className="px-3 py-3 text-right text-[12.5px] font-bold uppercase tracking-wide text-muted">
+                  <td colSpan={2} className="px-3 py-3 text-right text-[13px] font-semibold text-muted">
                     Total de l’exercice
                   </td>
                   {cells(data.total, true, '')}

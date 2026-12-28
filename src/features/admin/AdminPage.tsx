@@ -104,15 +104,15 @@ function AdminConsole() {
   return (
     <div className="min-h-screen bg-paper">
       <header className="sticky top-0 z-30 flex min-h-16 items-center gap-3 border-b border-line bg-surface px-4 py-3 md:px-7">
-        <Logo className="h-8" />
+        <Logo className="h-8 shrink-0" />
         <span className="hidden h-6 w-px bg-line sm:block" />
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-gold-500/15 px-3 py-1 text-[13px] font-bold text-gold-700 dark:text-gold-500">
+        <span className="hidden items-center gap-1.5 rounded-full bg-accent-500/15 px-3 py-1 text-[13px] font-bold text-accent-700 dark:text-accent-500 sm:inline-flex">
           <ShieldCheck className="size-4" /> Administration
         </span>
         <div className="ml-auto flex items-center gap-2">
           <ThemeToggle />
           <Link to="/app" className="btn btn-secondary">
-            <ArrowLeft className="size-4" /> Retour à l’application
+            <ArrowLeft className="size-4" /> Retour <span className="-ml-1 hidden sm:inline">à l’application</span>
           </Link>
         </div>
       </header>
@@ -167,14 +167,14 @@ function AdminConsole() {
             <div className="overflow-x-auto">
               <table className="w-full min-w-[900px] text-sm">
                 <thead>
-                  <tr className="text-left text-[11.5px] font-bold uppercase tracking-[0.06em] text-muted">
-                    <th className="border-b border-line bg-paper px-4 py-2.5">Société</th>
-                    <th className="border-b border-line bg-paper px-4 py-2.5">Propriétaire</th>
-                    <th className="border-b border-line bg-paper px-4 py-2.5 text-center">Membres</th>
-                    <th className="border-b border-line bg-paper px-4 py-2.5">Créée le</th>
-                    <th className="border-b border-line bg-paper px-4 py-2.5 text-right">Écritures</th>
-                    <th className="border-b border-line bg-paper px-4 py-2.5">Dernière écriture</th>
-                    <th className="border-b border-line bg-paper px-4 py-2.5" />
+                  <tr className="text-left text-[13px] font-semibold text-brand-800">
+                    <th className="border-b border-line bg-brand-100 px-4 py-2.5">Société</th>
+                    <th className="border-b border-line bg-brand-100 px-4 py-2.5">Propriétaire</th>
+                    <th className="border-b border-line bg-brand-100 px-4 py-2.5 text-center">Membres</th>
+                    <th className="border-b border-line bg-brand-100 px-4 py-2.5">Créée le</th>
+                    <th className="border-b border-line bg-brand-100 px-4 py-2.5 text-right">Écritures</th>
+                    <th className="border-b border-line bg-brand-100 px-4 py-2.5">Dernière écriture</th>
+                    <th className="border-b border-line bg-brand-100 px-4 py-2.5" />
                   </tr>
                 </thead>
                 <tbody>
@@ -257,7 +257,7 @@ function Stat({ icon: Icon, label, value }: { icon: typeof Users; label: string;
         <Icon className="size-5" />
       </span>
       <div>
-        <p className="text-xs font-semibold uppercase tracking-wide text-muted">{label}</p>
+        <p className="text-sm font-semibold text-muted">{label}</p>
         <p className="text-2xl font-extrabold">{value.toLocaleString('fr-FR')}</p>
       </div>
     </div>

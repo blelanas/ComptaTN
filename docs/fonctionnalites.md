@@ -18,14 +18,17 @@ Statut : ✅ fait · 🟡 partiel · ⬜ à faire
 
 | ID | Fonctionnalité | Priorité | Statut |
 |----|----------------|----------|--------|
-| UI-01 | Landing page (présentation, fonctionnalités, cabinets, FAQ, appel à l’essai) | MVP | ✅ |
-| UI-02 | Interface de l’application : menu latéral à un seul niveau, barre société + exercice | MVP | ✅ |
+| UI-01 | Landing page (présentation, saisie hors taxe, boutons, cabinets, appel à l’essai) | MVP | ✅ |
+| UI-02 | Interface en L inversé : menu Fichier / Bases / Saisies / Traitements / Éditions / Outils, raccourcis à gauche, onglets des pages ouvertes | MVP | ✅ |
 | UI-03 | Recherche rapide `Ctrl+K` (pages, comptes ; plus tard tiers, pièces, écritures) | V1 | 🟡 |
 | UI-04 | Pages « Bientôt » qui décrivent les modules à venir | MVP | ✅ |
 | UI-05 | Responsive mobile / tablette | MVP | ✅ |
 | UI-06 | Mode sombre | V2 | ✅ |
 | UI-07 | Visites guidées / aide contextuelle | V2 | ⬜ |
 | UI-08 | Interface en arabe (RTL), en plus du français | V2 | ⬜ |
+| UI-09 | Les mêmes boutons sur chaque page (fermer, ouvrir, ajouter, supprimer, notes, imprimer, importer, exporter) et leurs touches | MVP | ✅ |
+| UI-10 | Notes par page, partagées avec l’équipe de la société | MVP | ✅ |
+| UI-11 | Calculatrice (HT, TVA, pourcentages) | MVP | ✅ |
 | SY-01 | Backend + base de données (API, persistance serveur) | MVP | ✅ Firebase (Firestore) |
 | SY-02 | Authentification (e-mail + mot de passe, réinitialisation, 2FA) | MVP | 🟡 tout sauf la 2FA |
 | SY-03 | Montants en TND à 3 décimales (millimes), arrondis maîtrisés | MVP | ✅ |

@@ -1,182 +1,35 @@
 import clsx from 'clsx';
-import { ArrowLeft, CalendarDays, ChevronDown, LogOut, Menu, Search, ShieldCheck, X } from 'lucide-react';
-import { useEffect, useState } from 'react';
-import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { Logo } from '@/components/Logo';
-import { CompanySwitcher } from '@/features/societes/CompanySwitcher';
+import { X } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Link, Outlet, useBlocker, useLocation, useNavigate } from 'react-router-dom';
+import { ConfirmDialog } from '@/components/ui';
 import { VerifyEmailHint } from '@/features/societes/InvitationCard';
-import { formatDate, initials, sortExercices } from '@/features/societes/model';
 import { CommandPalette } from '@/layout/CommandPalette';
 import { useCompany } from '@/lib/company';
-import { NAV, type NavEntry, type NavItem } from '@/lib/navigation';
+import { pageOf, type Commande } from '@/lib/navigation';
 import { useCurrentUser, useSession } from '@/lib/session';
-import { ThemeToggle } from '@/lib/theme';
+import { annulerDemande, demanderAction, estModifie, runPageAction, useActionsVisibles, type ActionId } from './actions';
+import { ActionsPanel, BOUTONS, type BoutonId, type EtatBouton } from './ActionsPanel';
+import { Calculatrice, ChoixImport, PremiersPas, RaccourcisClavier } from './Dialogues';
+import { MenuBar } from './MenuBar';
+import { cleNote, NotesDrawer, useNotes } from './Notes';
+import { ACCUEIL, useOnglets, type Onglet } from './onglets';
+import { Rail } from './Rail';
+import { ShellContext } from './shell';
 
-const isActivePath = (pathname: string, item: NavItem) =>
-  item.path === '/app' ? pathname === '/app' : pathname === item.path || pathname.startsWith(`${item.path}/`);
-
-function groupContains(entry: NavEntry, pathname: string) {
-  return (entry.items ?? []).some((item) => isActivePath(pathname, item));
-}
-
-// ───────────────────────────── Sidebar ─────────────────────────────
-
-function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
-  const { pathname } = useLocation();
-  // Groups the user opened; the group of the current page is always open.
-  const [opened, setOpened] = useState<Set<string>>(() => new Set(['Comptabilité']));
-
-  useEffect(() => {
-    const current = NAV.find((entry) => groupContains(entry, pathname));
-    if (current) setOpened((prev) => (prev.has(current.label) ? prev : new Set(prev).add(current.label)));
-  }, [pathname]);
-
-  const toggle = (label: string) =>
-    setOpened((prev) => {
-      const next = new Set(prev);
-      if (next.has(label)) next.delete(label);
-      else next.add(label);
-      return next;
-    });
-
-  return (
-    <nav
-      className="flex h-full flex-col bg-[linear-gradient(180deg,#081633_0%,#0B1F44_60%,#0C2747_100%)] text-brand-200"
-      aria-label="Navigation principale"
-    >
-      <div className="px-6 pb-5 pt-6">
-        <Link to="/app" onClick={onNavigate} aria-label="Raqib, tableau de bord">
-          <Logo inverted tagline />
-        </Link>
-      </div>
-
-      <div className="flex-1 space-y-0.5 overflow-y-auto px-3 pb-4 [scrollbar-color:rgb(255_255_255/0.15)_transparent]">
-        {NAV.map((entry) => {
-          if (entry.item) {
-            const item = entry.item;
-            return (
-              <NavLink
-                key={item.path}
-                to={item.path}
-                end={item.path === '/app'}
-                onClick={onNavigate}
-                className={({ isActive }: { isActive: boolean }) =>
-                  clsx(
-                    'flex items-center gap-3 rounded-[10px] px-3 py-2.5 text-[14px] font-medium transition-colors',
-                    isActive
-                      ? 'bg-white/[0.09] font-semibold text-white shadow-[inset_3px_0_0_var(--color-gold-500)]'
-                      : 'hover:bg-white/[0.06] hover:text-white',
-                  )
-                }
-              >
-                <entry.icon className="size-[19px] shrink-0" strokeWidth={1.8} />
-                <span className="flex-1">{entry.label}</span>
-              </NavLink>
-            );
-          }
-          const containsCurrent = groupContains(entry, pathname);
-          const open = opened.has(entry.label) || containsCurrent;
-          return (
-            <div key={entry.label}>
-              <button
-                className={clsx(
-                  'flex w-full items-center gap-3 rounded-[10px] px-3 py-2.5 text-left text-[14px] transition-colors hover:bg-white/[0.06] hover:text-white',
-                  containsCurrent ? 'font-semibold text-white' : 'font-medium',
-                )}
-                aria-expanded={open}
-                onClick={() => toggle(entry.label)}
-              >
-                <entry.icon className="size-[19px] shrink-0" strokeWidth={1.8} />
-                <span className="flex-1">{entry.label}</span>
-                <ChevronDown className={clsx('size-4 transition-transform', open ? 'rotate-0' : '-rotate-90')} />
-              </button>
-              {open && (
-                <ul className="space-y-0.5 pb-1.5 pl-[31px] pt-0.5">
-                  {entry.items!.map((item) => (
-                    <li key={item.path}>
-                      <NavLink
-                        to={item.path}
-                        end
-                        onClick={onNavigate}
-                        className={({ isActive }: { isActive: boolean }) =>
-                          clsx(
-                            'flex items-center gap-2 rounded-[9px] px-3 py-[7px] text-[13.5px] transition-colors',
-                            isActive
-                              ? 'bg-white/[0.09] font-bold text-white shadow-[inset_3px_0_0_var(--color-gold-500)]'
-                              : 'text-brand-200/90 hover:text-white',
-                          )
-                        }
-                      >
-                        <span className="flex-1">{item.label}</span>
-                        {item.status === 'soon' && <span className="size-1.5 rounded-full bg-white/20" title="Bientôt" />}
-                      </NavLink>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-          );
-        })}
-      </div>
-      <UserCard />
-    </nav>
-  );
-}
-
-function useRole() {
-  const { user } = useCurrentUser();
-  const { company } = useCompany();
-  return company.members[user.uid]?.role === 'proprietaire' ? 'Propriétaire' : 'Membre';
-}
-
-function UserCard() {
-  const { user, isDemo } = useCurrentUser();
-  const role = useRole();
-  const { signOut } = useSession();
-  const navigate = useNavigate();
-  return (
-    <div className="m-3 mt-0 flex items-center gap-3 rounded-[14px] border border-white/[0.08] bg-white/[0.06] p-3">
-      <span className="grid size-9 shrink-0 place-items-center rounded-full bg-gold-500 text-[13px] font-extrabold text-brand-950">
-        {initials(user.nom)}
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="block truncate text-[13.5px] font-bold text-white">{user.nom}</span>
-        <span className="flex items-center gap-1.5 truncate text-xs text-brand-200">
-          {isDemo ? 'Mode local' : role}
-          <span className="inline-block size-1.5 rounded-full bg-gold-500" />
-          Actif
-        </span>
-      </span>
-      <button
-        className="grid size-8 shrink-0 place-items-center rounded-lg text-brand-200 hover:bg-white/10 hover:text-white"
-        title="Se déconnecter"
-        aria-label="Se déconnecter"
-        onClick={async () => {
-          await signOut();
-          navigate('/');
-        }}
-      >
-        <LogOut className="size-4" />
-      </button>
-    </div>
-  );
-}
-
-// ───────────────────────────── Top bar ─────────────────────────────
-
-/** Unverified e-mail and local-mode notices, above the top bar. */
+/** Unverified e-mail and local-mode notices, at the top of the page. */
 function SessionBanner() {
   const { user, isDemo } = useCurrentUser();
   if (isDemo) {
     return (
-      <div className="bg-gold-50 px-4 py-1.5 text-center text-[12.5px] text-gold-700">
+      <p className="mb-4 rounded-xl bg-accent-50 px-4 py-2 text-sm text-accent-700">
         Mode local (développement) : Firebase n’est pas configuré, les données restent dans ce navigateur.
-      </div>
+      </p>
     );
   }
   if (!user.emailVerified) {
     return (
-      <div className="flex justify-center bg-warning-50 px-4 py-2 text-[13px] text-warning-600">
+      <div className="mb-4 rounded-xl bg-warning-50 px-4 py-2 text-sm text-warning-600">
         <VerifyEmailHint compact />
       </div>
     );
@@ -184,151 +37,263 @@ function SessionBanner() {
   return null;
 }
 
-function ExerciceSelect() {
-  const { company, exercice, setExercice } = useCompany();
-  const exercices = sortExercices(company.exercices);
-  return (
-    <label
-      className="relative flex h-10 shrink-0 items-center rounded-[10px] border border-line-strong bg-surface pl-3 pr-2.5 hover:bg-paper"
-      title={`Du ${formatDate(exercice.debut)} au ${formatDate(exercice.fin)}`}
-    >
-      <span className="sr-only">Exercice</span>
-      <select
-        className="cursor-pointer appearance-none bg-transparent pr-7 text-sm font-semibold focus:outline-none"
-        value={exercice.annee}
-        onChange={(e) => setExercice(Number(e.target.value))}
-      >
-        {exercices.map((ex) => (
-          <option key={ex.annee} value={ex.annee}>
-            Exercice {ex.annee}
-            {ex.statut === 'cloture' ? ' (clôturé)' : ''}
-          </option>
-        ))}
-      </select>
-      <CalendarDays className="pointer-events-none absolute right-2.5 size-4 text-muted" />
-    </label>
-  );
-}
-
-function Topbar({ onMenu, onSearch }: { onMenu: () => void; onSearch: () => void }) {
-  const { user } = useCurrentUser();
-  const { isSuperAdmin } = useCompany();
-  const role = useRole();
-  const navigate = useNavigate();
-  return (
-    <header className="sticky top-0 z-30 flex min-h-16 print:hidden flex-wrap items-center gap-2.5 border-b border-line bg-surface px-4 py-3 md:px-7">
-      <button
-        className="grid size-10 shrink-0 place-items-center rounded-[10px] text-ink-soft hover:bg-paper"
-        onClick={onMenu}
-        aria-label="Afficher ou masquer le menu"
-      >
-        <Menu className="size-5" />
-      </button>
-      <button
-        className="hidden h-10 shrink-0 items-center gap-2 rounded-[10px] border border-line-strong bg-surface px-3.5 text-sm font-semibold hover:bg-paper sm:flex"
-        onClick={() => navigate(-1)}
-      >
-        <ArrowLeft className="size-4" /> Retour
-      </button>
-      <CompanySwitcher />
-      <ExerciceSelect />
-
-      <div className="ml-auto flex items-center gap-2.5">
-        <button
-          onClick={onSearch}
-          className="flex h-10 items-center gap-2 rounded-[10px] border border-line-strong bg-surface px-3 text-sm text-muted hover:bg-paper xl:w-64"
-          aria-label="Rechercher"
-        >
-          <Search className="size-4" />
-          <span className="hidden flex-1 truncate text-left xl:block">Rechercher…</span>
-          <span className="kbd hidden xl:inline-flex">Ctrl K</span>
-        </button>
-        {isSuperAdmin && (
-          <Link
-            to="/admin"
-            className="grid size-10 place-items-center rounded-[10px] text-gold-700 hover:bg-paper dark:text-gold-500"
-            title="Administration de la plateforme"
-            aria-label="Administration"
-          >
-            <ShieldCheck className="size-5" />
-          </Link>
-        )}
-        <ThemeToggle />
-        <Link to="/app/parametres" className="flex items-center gap-2.5 rounded-full py-1 pl-1 pr-3 hover:bg-paper" title="Paramètres">
-          <span className="grid size-10 place-items-center rounded-full bg-brand-900 text-[13px] font-extrabold text-white shadow-[0_0_0_2px_var(--color-surface),0_0_0_4px_var(--color-gold-500)]">
-            {initials(user.nom)}
-          </span>
-          <span className="hidden flex-col leading-tight md:flex">
-            <span className="max-w-40 truncate text-sm font-bold">{user.nom}</span>
-            <span className="text-xs text-muted">{role}</span>
-          </span>
-        </Link>
-      </div>
-    </header>
-  );
-}
-
-// ───────────────────────────── Layout ─────────────────────────────
-
-export default function AppShell() {
-  const [mobileOpen, setMobileOpen] = useState(false);
-  const [collapsed, setCollapsed] = useState(false);
-  const [paletteOpen, setPaletteOpen] = useState(false);
-  const location = useLocation();
-
-  useEffect(() => setMobileOpen(false), [location.pathname]);
-
+function Onglets({ onglets, onFermer }: { onglets: Onglet[]; onFermer: (path: string) => void }) {
+  const { pathname } = useLocation();
+  const ref = useRef<HTMLElement>(null);
+  // Many tabs: slide the row (never the page) so the current one stays in sight.
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
-        e.preventDefault();
-        setPaletteOpen((o) => !o);
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    const nav = ref.current;
+    const actif = nav?.querySelector<HTMLElement>('[data-actif]');
+    if (nav && actif) nav.scrollLeft = actif.offsetLeft - nav.offsetLeft - (nav.clientWidth - actif.offsetWidth) / 2;
+  }, [pathname, onglets]);
+  const tab = (active: boolean) =>
+    clsx(
+      'flex h-11 shrink-0 items-center rounded-xl border text-[15px] font-semibold',
+      active ? 'border-line bg-surface text-brand-800' : 'border-transparent text-muted hover:text-ink',
+    );
+  return (
+    <nav ref={ref} aria-label="Pages ouvertes" className="-mx-1 mb-4 flex gap-1 overflow-x-auto px-1 [scrollbar-width:none]">
+      <Link to={ACCUEIL} data-actif={pathname === ACCUEIL || undefined} className={clsx(tab(pathname === ACCUEIL), 'px-4')} aria-current={pathname === ACCUEIL ? 'page' : undefined}>
+        Accueil
+      </Link>
+      {onglets.map((o) => {
+        const label = pageOf(o.path)?.label ?? o.path;
+        const active = o.path === pathname;
+        return (
+          <span key={o.path} data-actif={active || undefined} className={tab(active)}>
+            <Link to={o.path + o.search} className="flex h-full items-center pl-4 pr-1" aria-current={active ? 'page' : undefined}>
+              {label}
+            </Link>
+            <button
+              type="button"
+              className="grid h-full w-9 place-items-center rounded-xl text-muted hover:text-ink"
+              aria-label={`Fermer ${label}`}
+              title={`Fermer ${label}`}
+              onClick={() => onFermer(o.path)}
+            >
+              <X className="size-4" />
+            </button>
+          </span>
+        );
+      })}
+    </nav>
+  );
+}
+
+/** Typing in a field: Échap and Suppr belong to the field, not to the page. */
+function enSaisie(target: EventTarget | null): boolean {
+  const el = target as HTMLElement | null;
+  if (!el?.closest) return false;
+  const input = el.closest('input');
+  if (input) return !['checkbox', 'radio', 'button', 'submit'].includes(input.type);
+  return Boolean(el.closest('textarea, select, [contenteditable=true]'));
+}
+
+/** The entry page shows one journal at a time (?journal=ACH): changing it leaves the entry. */
+const journalDe = (search: string) => new URLSearchParams(search).get('journal');
+
+type Dialogue = 'recherche' | 'calculatrice' | 'raccourcis' | 'premiers-pas' | 'import' | 'notes';
+
+const DEFAUTS: Record<ActionId, string> = {
+  ouvrir: 'Ouvrir une page ou un compte',
+  ajouter: 'Saisir une nouvelle pièce',
+  supprimer: 'Sélectionnez d’abord ce que vous voulez supprimer',
+  imprimer: 'Imprimer cette page',
+  importer: 'Importer un fichier',
+  exporter: 'Rien à exporter sur cette page',
+};
+
+/** The frame: menu bar + shortcuts (reversed L), open pages, and the same action buttons everywhere. */
+export default function AppShell() {
+  const { pathname } = useLocation();
+  const navigate = useNavigate();
+  const { signOut } = useSession();
+  const { company, exercice } = useCompany();
+  const visibles = useActionsVisibles();
+  const notes = useNotes();
+  const { onglets, fermer } = useOnglets();
+  const [dialogue, setDialogue] = useState<Dialogue | null>(null);
+  const [societes, setSocietes] = useState(false);
+  const [creating, setCreating] = useState(false);
+  /** What to do once the user accepts to lose what is not saved. */
+  const [perte, setPerte] = useState<(() => void) | null>(null);
+  const autorise = useRef(false);
+  /** The dialog closes after a confirmation too: that must not undo the navigation. */
+  const confirme = useRef(false);
+  // Links, menus and the browser's Back button all go through here.
+  const blocker = useBlocker(
+    ({ currentLocation: ici, nextLocation: la }) =>
+      !autorise.current && estModifie() && (ici.pathname !== la.pathname || journalDe(ici.search) !== journalDe(la.search)),
+  );
+  const [aside, setAside] = useState<HTMLElement | null>(null);
+
+  const page = pageOf(pathname);
+  const closeDialogue = useCallback(() => setDialogue(null), []);
+
+  const proteger = useCallback((run: () => void) => {
+    if (estModifie()) setPerte(() => run);
+    else run();
   }, []);
 
-  // Large screens: the menu button folds the sidebar away. Small screens: it opens it.
-  const onMenu = () => {
-    if (window.matchMedia('(min-width: 1024px)').matches) setCollapsed((c) => !c);
-    else setMobileOpen(true);
+  const executer = useCallback(
+    (commande: Commande) => {
+      if (commande === 'societes') setSocietes(true);
+      else if (commande === 'nouvelle-societe') proteger(() => setCreating(true));
+      else if (commande === 'rechercher') setDialogue('recherche');
+      else if (commande === 'importer') setDialogue('import');
+      else if (commande === 'quitter') proteger(() => void signOut().then(() => navigate('/')));
+      else setDialogue(commande);
+    },
+    [navigate, proteger, signOut],
+  );
+  const shell = useMemo(() => ({ executer, proteger, aside }), [executer, proteger, aside]);
+
+  const demanderFermeture = (path: string) => {
+    if (path === pathname) proteger(() => fermer(path));
+    else fermer(path);
   };
 
+  const lancer = (id: BoutonId) => {
+    if (!etats[id].actif) return;
+    if (id === 'fermer') return demanderFermeture(pathname);
+    if (id === 'notes') return setDialogue('notes');
+    if (runPageAction(id)) return;
+    if (id === 'ouvrir') setDialogue('recherche');
+    else if (id === 'ajouter') {
+      navigate('/app/saisie');
+    } else if (id === 'imprimer') window.print();
+    else if (id === 'importer') setDialogue('import');
+  };
+
+  const etats = Object.fromEntries(
+    BOUTONS.map(({ id }): [BoutonId, EtatBouton] => {
+      if (id === 'fermer') return [id, { actif: pathname !== ACCUEIL, titre: 'Fermer cette page' }];
+      if (id === 'notes') return [id, { actif: true, titre: 'Notes de cette page', point: Boolean(notes.notes[cleNote(pathname)]) }];
+      const own = visibles[id];
+      const defaut = id !== 'supprimer' && id !== 'exporter';
+      return [id, { actif: own === undefined ? defaut : own !== false && !own.inactif, titre: (own && own.titre) || DEFAUTS[id] }];
+    }),
+  ) as Record<BoutonId, EtatBouton>;
+
+  // Keyboard: read the latest handlers, listen once.
+  const lancerRef = useRef(lancer);
+  lancerRef.current = lancer;
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setDialogue((d) => (d === 'recherche' ? null : d === null ? 'recherche' : d));
+        return;
+      }
+      if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || e.repeat) return;
+      const b = BOUTONS.find((x) => x.key && x.key === e.key);
+      if (!b) return;
+      // A dialog, a menu or a list is open: the key is for it.
+      if (document.querySelector('[role=dialog], [role=menu], [role=listbox], [data-menu-ouvert]')) return;
+      if ((b.id === 'fermer' || b.id === 'supprimer') && enSaisie(e.target)) return;
+      e.preventDefault();
+      lancerRef.current(b.id);
+    };
+    // Capture: runs before the dialogs close themselves on the same key press.
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, []);
+
+  // Braces matter: recent browsers return a promise from scrollTo, which is not a clean-up.
+  useEffect(() => {
+    window.scrollTo(0, 0);
+    autorise.current = false;
+    annulerDemande(pathname);
+  }, [pathname]);
+
+  // Closing or reloading the browser tab: the browser asks with its own message.
+  useEffect(() => {
+    if (!visibles.modifie) return;
+    const onLeave = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener('beforeunload', onLeave);
+    return () => window.removeEventListener('beforeunload', onLeave);
+  }, [visibles.modifie]);
+
+  const bloque = blocker.state === 'blocked';
+
   return (
-    <>
-      <div className={clsx('min-h-screen bg-paper', !collapsed && 'lg:pl-[272px]', 'print:pl-0')}>
-        {!collapsed && (
-          <aside className="fixed inset-y-0 left-0 z-40 hidden w-[272px] lg:block print:hidden">
-            <Sidebar />
-          </aside>
-        )}
-
-        {mobileOpen && (
-          <div className="fixed inset-0 z-50 lg:hidden">
-            <div className="absolute inset-0 bg-brand-950/50" onClick={() => setMobileOpen(false)} />
-            <aside className="absolute inset-y-0 left-0 w-[284px] max-w-[85vw] shadow-pop">
-              <button
-                className="absolute right-3 top-5 z-10 grid size-9 place-items-center rounded-lg text-brand-200 hover:bg-white/10"
-                onClick={() => setMobileOpen(false)}
-                aria-label="Fermer le menu"
-              >
-                <X className="size-5" />
-              </button>
-              <Sidebar onNavigate={() => setMobileOpen(false)} />
-            </aside>
-          </div>
-        )}
-
-        <div className="print:hidden">
-          <SessionBanner />
-          <Topbar onMenu={onMenu} onSearch={() => setPaletteOpen(true)} />
+    <ShellContext.Provider value={shell}>
+      <div className="min-h-screen bg-brand-950 print:bg-white">
+        <MenuBar onCommande={executer} societes={{ open: societes, setOpen: setSocietes, creating, setCreating }} />
+        <div className="flex flex-col lg:flex-row">
+          <Rail onCommande={executer} />
+          <main className="min-h-[calc(100dvh-60px)] min-w-0 flex-1 rounded-t-[20px] bg-paper px-3 pb-10 pt-4 sm:px-5 lg:rounded-none lg:rounded-tl-[28px] lg:pl-7 lg:pr-6 lg:pt-5 print:m-0 print:bg-white print:p-0">
+            <div aria-hidden className="pointer-events-none sticky top-[60px] z-20 hidden h-0 lg:block print:hidden">
+              <div className="frame-corner absolute -left-7 -top-5 size-7" />
+            </div>
+            <div className="print:hidden">
+              <Onglets onglets={onglets} onFermer={demanderFermeture} />
+              <SessionBanner />
+            </div>
+            <div className="flex flex-col gap-4 xl:flex-row xl:items-start xl:gap-5">
+              <div className="order-last min-w-0 flex-1 xl:order-first">
+                <p className="print-company mb-3 hidden text-sm font-semibold print:block">
+                  {company.raisonSociale}, exercice {exercice.annee}
+                </p>
+                <Outlet />
+              </div>
+              <aside className="flex min-w-0 shrink-0 flex-col gap-3.5 xl:sticky xl:top-20 xl:max-h-[calc(100dvh-96px)] xl:w-[216px] xl:overflow-y-auto xl:[scrollbar-width:none] print:hidden">
+                <ActionsPanel etats={etats} onRun={lancer} />
+                <div ref={setAside} className="flex shrink-0 flex-col gap-3.5 empty:hidden" />
+              </aside>
+            </div>
+          </main>
         </div>
-        <main className="px-4 py-6 md:px-7">
-          <Outlet />
-        </main>
       </div>
-      <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
-    </>
+
+      <CommandPalette open={dialogue === 'recherche'} onClose={closeDialogue} />
+      <Calculatrice open={dialogue === 'calculatrice'} onClose={closeDialogue} />
+      <RaccourcisClavier open={dialogue === 'raccourcis'} onClose={closeDialogue} />
+      <PremiersPas open={dialogue === 'premiers-pas'} onClose={closeDialogue} />
+      <ChoixImport
+        open={dialogue === 'import'}
+        onClose={closeDialogue}
+        onChoix={(path) => {
+          closeDialogue();
+          if (path === pathname) runPageAction('importer');
+          else {
+            demanderAction(path, 'importer');
+            navigate(path);
+          }
+        }}
+      />
+      <NotesDrawer
+        open={dialogue === 'notes'}
+        onClose={closeDialogue}
+        page={page?.label ?? 'Accueil'}
+        cle={cleNote(pathname)}
+        notes={notes}
+      />
+      <ConfirmDialog
+        open={perte !== null || bloque}
+        onClose={() => {
+          setPerte(null);
+          if (confirme.current) confirme.current = false;
+          else if (bloque) {
+            blocker.reset();
+            annulerDemande(pathname);
+          }
+        }}
+        onConfirm={() => {
+          confirme.current = true;
+          if (bloque) blocker.proceed();
+          else if (perte) {
+            autorise.current = true;
+            perte();
+            // The page may stay the same (another journal, another company).
+            setTimeout(() => (autorise.current = false), 0);
+          }
+        }}
+        title="Quitter sans enregistrer ?"
+        message="Ce que vous avez saisi sur cette page n’est pas enregistré et sera perdu."
+        confirmLabel="Quitter sans enregistrer"
+        danger
+      />
+    </ShellContext.Provider>
   );
 }

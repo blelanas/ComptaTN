@@ -32,7 +32,7 @@ import {
   type Company,
   type Invitation,
 } from '@/features/societes/model';
-import type { AdminCompany, Repository } from './repository';
+import type { AdminCompany, Note, Repository } from './repository';
 import { chunk, dataDocNames } from './suppression';
 
 /**
@@ -42,6 +42,7 @@ import { chunk, dataDocNames } from './suppression';
  *   companies/{companyId}/data/plan  the chart of accounts, one document
  *   companies/{companyId}/data/journaux             journals (ACH, VTE, BQ…)
  *   companies/{companyId}/data/tiers                customers and suppliers
+ *   companies/{companyId}/data/notes                notes left on the pages
  *   companies/{companyId}/data/ecritures-YYYY-MM    the entries of one month
  *   companies/{companyId}/data/compteurs            last number of each journal per exercice
  *   invitations/{companyId}__{email} lets an invited person find the invitation
@@ -220,6 +221,23 @@ export function createFirestoreRepository(db: Firestore, user: RepositoryUser): 
         updatedAt: serverTimestamp(),
         updatedBy: user.uid,
       });
+    },
+
+    async loadNotes(companyId) {
+      const snap = await getDoc(dataRef(companyId, 'notes'));
+      return (snap.exists() ? (snap.data().notes as Record<string, Note> | undefined) : undefined) ?? {};
+    },
+
+    async saveNote(companyId, key, note) {
+      // Merge: two people writing on two pages never erase each other's note.
+      await setDoc(
+        dataRef(companyId, 'notes'),
+        {
+          notes: { [key]: note ? { texte: note.texte, par: note.par, le: note.le } : deleteField() },
+          updatedAt: serverTimestamp(),
+        },
+        { merge: true },
+      );
     },
 
     async loadEcritures(companyId, mois) {

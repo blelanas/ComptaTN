@@ -119,6 +119,7 @@ describe('saisie rapide', () => {
 
   it('rounds TVA to the millime and keeps the HT as typed', () => {
     expect(ventiler(100_003, 7, false)).toEqual({ ht: 100_003, tva: 7_000, timbre: 0, ttc: 107_003 });
+    expect(ventiler(100_008, 7, false).tva).toBe(7_001);
     expect(ventiler(33_333, 19, false)).toEqual({ ht: 33_333, tva: 6_333, timbre: 0, ttc: 39_666 });
   });
 
@@ -160,6 +161,23 @@ describe('saisie rapide', () => {
       libelle: 'Export',
     });
     expect(lignes).toHaveLength(2);
+    expect(totaux(lignes).ecart).toBe(0);
+  });
+
+  it('builds a balanced sale with TVA and timbre', () => {
+    const lignes = genererLignes({
+      journalType: 'ventes',
+      compteTiers: '41100001',
+      compteHT: COMPTES.ventes,
+      montant: 500_000,
+      taux: 19,
+      timbre: true,
+      contrepartie: '',
+      encaissement: true,
+      libelle: 'Facture',
+    });
+    expect(lignes[0]).toMatchObject({ compte: '41100001', debit: 596_000, credit: 0 });
+    expect(lignes.map((l) => l.credit).sort((a, b) => a - b)).toEqual([0, 1_000, 95_000, 500_000]);
     expect(totaux(lignes).ecart).toBe(0);
   });
 
