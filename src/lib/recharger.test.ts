@@ -8,7 +8,8 @@ function memoire() {
 
 describe('rechargerUneFois', () => {
   it('reloads once, then only after a while', () => {
-    const store = memoire();
+    const m = memoire();
+    const store = () => m;
     const recharger = vi.fn();
     const t = 1_800_000_000_000;
     expect(rechargerUneFois(store, recharger, t)).toBe(true);
@@ -23,7 +24,8 @@ describe('rechargerUneFois', () => {
     const bloque = () => {
       throw new Error('blocked');
     };
-    expect(rechargerUneFois({ getItem: bloque, setItem: bloque }, recharger)).toBe(false);
+    expect(rechargerUneFois(() => ({ getItem: bloque, setItem: bloque }), recharger)).toBe(false);
+    expect(rechargerUneFois(bloque, recharger)).toBe(false);
     expect(recharger).not.toHaveBeenCalled();
   });
 });

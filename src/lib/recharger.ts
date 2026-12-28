@@ -8,11 +8,13 @@ const DELAI = 60_000;
  * was already reloaded for this reason a moment ago (no endless loop).
  */
 export function rechargerUneFois(
-  store: Pick<Storage, 'getItem' | 'setItem'> = sessionStorage,
+  // A function: when storage is blocked, merely reading `sessionStorage` throws.
+  stockage: () => Pick<Storage, 'getItem' | 'setItem'> = () => sessionStorage,
   recharger: () => void = () => window.location.reload(),
   maintenant = Date.now(),
 ): boolean {
   try {
+    const store = stockage();
     if (maintenant - Number(store.getItem(CLE) ?? 0) < DELAI) return false;
     store.setItem(CLE, String(maintenant));
   } catch {
