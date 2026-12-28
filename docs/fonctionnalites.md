@@ -145,12 +145,12 @@ Statut : ✅ fait · 🟡 partiel · ⬜ à faire
 |----|----------------|----------|--------|
 | CL-01 | Balance d’ouverture (import ou report à nouveau automatique) | MVP | ✅ |
 | CL-02 | Clôture d’exercice avec verrouillage | V1 | ⬜ |
-| EF-01 | Bilan (modèle SCE) | MVP | ⬜ |
-| EF-02 | État de résultat | MVP | ⬜ |
+| EF-01 | Bilan (modèle SCE), comparé à l’exercice précédent, avec les comptes de chaque ligne ([classement des comptes](etats-financiers.md), à valider par un expert-comptable) | MVP | ✅ |
+| EF-02 | État de résultat (charges par nature) | MVP | ✅ |
 | EF-03 | État des flux de trésorerie | V1 | ⬜ |
 | EF-04 | Notes aux états financiers | V2 | ⬜ |
 | EF-05 | Paramétrage des rubriques (mapping comptes → postes) | V1 | ⬜ |
-| EF-06 | Exports PDF / Excel des états | MVP | ⬜ |
+| EF-06 | Exports PDF / Excel des états | MVP | ✅ |
 
 ## 11. Documents et automatisation
 

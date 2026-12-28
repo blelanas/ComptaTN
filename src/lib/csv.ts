@@ -15,8 +15,8 @@ export function toCsv(rows: string[][]): string {
   return '﻿' + rows.map((r) => r.map(csvCell).join(';')).join('\r\n');
 }
 
-/** Saves a text file through the browser. */
-export function download(name: string, content: string, type = 'text/csv;charset=utf-8') {
+/** Saves a file through the browser. */
+export function download(name: string, content: BlobPart, type = 'text/csv;charset=utf-8') {
   const url = URL.createObjectURL(new Blob([content], { type }));
   const a = document.createElement('a');
   a.href = url;

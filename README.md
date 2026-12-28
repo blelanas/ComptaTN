@@ -23,6 +23,7 @@ les cabinets comptables.
   - panneau d’actions : création (prochain numéro proposé), modification,
     fermeture, suppression protégée ;
   - import CSV avec aperçu, export CSV, impression.
+- **États financiers** : bilan et état de résultat (modèles SCE), PDF et Excel.
 - Interface : menu latéral par modules (Saisies, Comptabilité, Ventes & achats…),
   société et exercice dans la barre du haut, recherche rapide `Ctrl+K`.
 - Identité visuelle : logo et couleurs dans `docs/brand/` et `src/index.css`.
@@ -35,6 +36,7 @@ Spark). Les règles de sécurité sont dans `firestore.rules` ; le modèle de do
 est décrit dans `src/lib/repository.firestore.ts`.
 
 - Liste complète des fonctionnalités : [`docs/fonctionnalites.md`](docs/fonctionnalites.md)
+- Classement des comptes dans les états financiers : [`docs/etats-financiers.md`](docs/etats-financiers.md)
 - Analyse de la concurrence : [`docs/analyse-concurrence.md`](docs/analyse-concurrence.md)
 
 ## Stack
