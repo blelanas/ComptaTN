@@ -1,8 +1,9 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import { ToastProvider } from '@/components/ui';
 import { FullPageLoader } from '@/components/FullPageLoader';
 import { createLocalRepository, DEMO_UID } from './repository.local';
+import { rechargerUneFois } from './recharger';
 import type { Repository } from './repository';
 import type { FirebaseServices, User } from './firebase';
 
@@ -73,6 +74,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [fb, setFb] = useState<{ mod: FirebaseModule; services: FirebaseServices } | null>(null);
   const [cloud, setCloud] = useState<CloudState>('checking');
   const [attempt, setAttempt] = useState(0);
+  /** False while the Firebase code itself could not be downloaded. */
+  const codeLoaded = useRef(false);
   /** undefined = not known yet, null = signed out. */
   const [firebaseUser, setFirebaseUser] = useState<User | null | undefined>(undefined);
   /** Bumped when the Firebase user object changes in place (profile, verification). */
@@ -84,6 +87,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     let unsubscribe = () => {};
     import('./firebase')
       .then(async (mod) => {
+        codeLoaded.current = true;
         const services = await mod.getFirebase();
         if (cancelled) return;
         if (!services) {
@@ -100,6 +104,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       })
       .catch(() => {
         if (cancelled) return;
+        // Its file is gone after an update of the site: get the new version.
+        if (!codeLoaded.current && rechargerUneFois()) return;
         setCloud('unreachable');
         setFirebaseUser(null);
       });
@@ -110,6 +116,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, [attempt]);
 
   const retryCloud = useCallback(() => {
+    // Browsers may remember a failed module download: only a reload tries it again.
+    if (!codeLoaded.current) {
+      window.location.reload();
+      return;
+    }
     setCloud('checking');
     setAttempt((n) => n + 1);
   }, []);
