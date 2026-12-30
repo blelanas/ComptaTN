@@ -233,7 +233,16 @@ function ValiderFolio({ journal, mois, onClose }: { journal: Journal; mois: stri
                       N° {e.ordre} · {formatDate(e.date)} · {e.libelle || 'Sans libellé'}
                     </span>
                   </p>
-                  <p className="mt-1 pl-6 text-ink-soft">{motifs[0]}</p>
+                  <ul className="mt-1 list-disc pl-10 text-ink-soft">
+                    {motifs.slice(0, 4).map((m) => (
+                      <li key={m}>{m}</li>
+                    ))}
+                    {motifs.length > 4 && (
+                      <li>
+                        et {motifs.length - 4} autre{motifs.length > 5 ? 's points' : ' point'}
+                      </li>
+                    )}
+                  </ul>
                   <Link to={lienPiece(e)} className="ml-6 mt-1 inline-block py-1 font-semibold text-brand-700 hover:underline">
                     Corriger
                   </Link>
