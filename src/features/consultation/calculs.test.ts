@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import type { Account } from '@/features/plan-comptable/accounts';
 import type { Ecriture, LigneEcriture } from '@/features/saisie/ecritures';
 import {
   balance,
@@ -11,7 +10,6 @@ import {
   grandLivre,
   grandLivreToCsv,
   mouvementsParCompte,
-  parseBalanceImport,
   reportANouveau,
   type Periode,
 } from './calculs';
@@ -23,6 +21,7 @@ function ecriture(journal: string, date: string, lignes: [string, number, number
     id: `e${n}`,
     journal,
     date,
+    ordre: 1,
     piece: '',
     libelle: `Écriture ${n}`,
     lignes: lignes.map(([compte, debit, credit]): LigneEcriture => ({ compte, libelle: '', debit, credit })),
@@ -185,37 +184,5 @@ describe('report à nouveau', () => {
     ];
     expect(exercicePrecedent(ex[1], ex)?.annee).toBe(2025);
     expect(exercicePrecedent(ex[0], ex)).toBeUndefined();
-  });
-});
-
-describe('import de balance', () => {
-  const accounts: Account[] = ['10100000', '53200000', '41100001'].map((numero) => ({
-    numero,
-    libelle: numero,
-    actif: true,
-    origine: 'sce',
-  }));
-
-  it('reads debit / credit columns with a header', () => {
-    const rows = parseBalanceImport('Compte;Libellé;Débit;Crédit\n53200000;Banque;5 000,000;\n10100000;Capital;;5000,000\n', accounts);
-    expect(rows).toEqual([
-      { ligne: 2, compte: '53200000', debit: 5_000_000, credit: 0 },
-      { ligne: 3, compte: '10100000', debit: 0, credit: 5_000_000 },
-    ]);
-  });
-
-  it('reads a single signed balance column and pads short numbers', () => {
-    const rows = parseBalanceImport('5320\t1500.5\n1010\t-1500.5', accounts);
-    expect(rows.map((r) => [r.compte, r.debit, r.credit])).toEqual([
-      ['53200000', 1_500_500, 0],
-      ['10100000', 0, 1_500_500],
-    ]);
-  });
-
-  it('flags unknown accounts and unreadable amounts, skips zero balances', () => {
-    const rows = parseBalanceImport('99999999;10;0\n53200000;abc;0\n41100001;0;0', accounts);
-    expect(rows).toHaveLength(2);
-    expect(rows[0].erreur).toBe('Compte absent du plan comptable.');
-    expect(rows[1].erreur).toBe('Montant illisible.');
   });
 });

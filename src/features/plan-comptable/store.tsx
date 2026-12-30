@@ -35,6 +35,8 @@ interface PlanComptableContextValue {
   update: (numero: string, patch: Partial<Pick<Account, 'libelle' | 'actif'>>) => void;
   remove: (numero: string) => void;
   importLines: (lines: ImportLine[]) => void;
+  /** Sends the plan now; false when the server refused it (see `saveError`). */
+  enregistrer: () => Promise<boolean>;
   reset: () => void;
   retry: () => void;
 }
@@ -159,6 +161,11 @@ export function PlanComptableProvider({ children }: { children: ReactNode }) {
         ),
       remove: (numero) => commit((prev) => prev.filter((a) => a.numero !== numero)),
       importLines: (lines) => commit((prev) => applyImport(prev, lines)),
+      enregistrer: async () => {
+        flush();
+        await chain.current;
+        return pending.current === null;
+      },
       reset: () => commit(() => referenceAccounts()),
       retry: () => {
         if (status === 'error') {

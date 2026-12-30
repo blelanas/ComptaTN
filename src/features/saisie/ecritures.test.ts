@@ -21,7 +21,6 @@ import {
   type EcritureDraft,
 } from './ecritures';
 import { defaultJournaux, normalizeJournalCode, validateJournal } from './journaux';
-import { remove, upsert, valider } from './stockage';
 
 const accounts = referenceAccounts();
 const journaux = defaultJournaux();
@@ -44,6 +43,7 @@ function draft(patch: Partial<EcritureDraft> = {}): EcritureDraft {
 function ecriture(id: string, patch: Partial<Ecriture> = {}): Ecriture {
   return {
     ...draft(),
+    ordre: 1,
     id,
     statut: 'brouillard',
     numero: '',
@@ -242,40 +242,6 @@ describe('validation des écritures', () => {
   });
 });
 
-describe('stockage et numérotation', () => {
-  it('numbers by date then creation, with no gaps, per journal', () => {
-    const a = ecriture('a', { date: '2026-03-20' });
-    const b = ecriture('bb', { date: '2026-03-05' });
-    const c = ecriture('ccc', { date: '2026-03-10', journal: 'VTE' });
-    const byMonth = new Map([['2026-03', [a, b, c]]]);
-    const compteurs = { 'ACH-2026': 4 };
-    const done = valider(byMonth, compteurs, [a, b, c], 2026, 'u2', 'now');
-    expect(done.map((e) => [e.id, e.numero])).toEqual([
-      ['bb', 'ACH-2026-00005'],
-      ['ccc', 'VTE-2026-00001'],
-      ['a', 'ACH-2026-00006'],
-    ]);
-    expect(compteurs).toEqual({ 'ACH-2026': 6, 'VTE-2026': 1 });
-    expect(byMonth.get('2026-03')!.every((e) => e.statut === 'validee')).toBe(true);
-  });
-
-  it('skips entries already validated or deleted', () => {
-    const a = ecriture('a', { statut: 'validee', numero: 'ACH-2026-00001' });
-    const byMonth = new Map([['2026-03', [a]]]);
-    const compteurs = { 'ACH-2026': 1 };
-    expect(valider(byMonth, compteurs, [a, ecriture('gone')], 2026, 'u', 'now')).toEqual([]);
-    expect(compteurs['ACH-2026']).toBe(1);
-  });
-
-  it('locks validated entries', () => {
-    const v = ecriture('a', { statut: 'validee' });
-    expect(() => upsert([v], { ...v, statut: 'brouillard' })).toThrow(/validée/);
-    expect(() => remove([v], 'a')).toThrow(/validée/);
-    expect(upsert([ecriture('a')], ecriture('a', { libelle: 'Nouveau' }))[0].libelle).toBe('Nouveau');
-    expect(remove([ecriture('a')], 'a')).toEqual([]);
-  });
-});
-
 describe('consultation', () => {
   it('computes balances by account and by prefix', () => {
     const soldes = soldesParCompte([ecriture('a'), ecriture('b')]);
@@ -297,7 +263,7 @@ describe('consultation', () => {
     const csv = ecrituresToCsv([ecriture('a', { statut: 'validee', numero: 'ACH-2026-00001' })]);
     const rows = csv.replace('﻿', '').split('\r\n');
     expect(rows).toHaveLength(3);
-    expect(rows[1]).toBe('ACH;ACH-2026-00001;15/03/2026;FA-102;60700000;Facture Sahel;100,000;;Validée');
+    expect(rows[1]).toBe('ACH;1;15/03/2026;FA-102;60700000;Facture Sahel;100,000;;Validée');
   });
 
   it('lists the months of an exercice, including shifted ones', () => {

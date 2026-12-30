@@ -3,8 +3,8 @@
  *
  * - Amounts are whole millimes (see src/lib/money.ts).
  * - An entry is first a *brouillard* (draft): it can be changed or deleted.
- * - Validating it gives it a number with no gap per journal and exercice
- *   (ACH-2026-00001, ACH-2026-00002…) and locks it.
+ * - It gets its piece number (1, 2, 3… per journal and exercice) when it is first
+ *   saved, and keeps it. Validating locks the entry.
  * - Only 8-digit, open accounts take entries; debit and credit must balance to validate.
  */
 import { MOUVEMENT_LENGTH, type Account } from '@/features/plan-comptable/accounts';
@@ -27,20 +27,31 @@ export interface Ecriture {
   journal: string;
   /** ISO date (YYYY-MM-DD). */
   date: string;
-  /** Reference of the document: invoice number, cheque number… */
+  /** N° de pièce: 1, 2, 3… per journal and exercice. 0 until the entry is saved. */
+  ordre: number;
+  /** N° de facture / référence of the document (optional): invoice, cheque… */
   piece: string;
   libelle: string;
   lignes: LigneEcriture[];
   statut: StatutEcriture;
-  /** Set at validation: ACH-2026-00001. Empty for drafts. */
+  /** Set at validation: ACH-2026-00001 (journal, exercice, piece number). Empty for drafts. */
   numero: string;
   creePar: string;
   creeLe: string;
   validePar: string;
   valideLe: string;
+  /** Set on the entries created from a file: the whole import can be cancelled. */
+  importId?: string;
+  /** Correcting entry (réimputation): the lines it moves, « id#index ». */
+  corrige?: string[];
 }
 
-export type EcritureDraft = Pick<Ecriture, 'journal' | 'date' | 'piece' | 'libelle' | 'lignes'>;
+export type EcritureDraft = Pick<Ecriture, 'journal' | 'date' | 'piece' | 'libelle' | 'lignes'> & {
+  /** Piece number wanted; left out = the next one. */
+  ordre?: number;
+};
+
+export const ORDRE_MAX = 999_999;
 
 export const PIECE_MAX = 40;
 export const LIBELLE_ECRITURE_MAX = 120;
@@ -134,6 +145,7 @@ export interface LigneErrors {
 export interface EcritureErrors {
   journal?: string;
   date?: string;
+  ordre?: string;
   piece?: string;
   libelle?: string;
   /** Errors per line index (empty lines are ignored). */
@@ -144,7 +156,7 @@ export interface EcritureErrors {
 
 export function hasErrors(errors: EcritureErrors): boolean {
   return Boolean(
-    errors.journal || errors.date || errors.piece || errors.libelle || errors.global || Object.keys(errors.lignes).length > 0,
+    errors.journal || errors.date || errors.ordre || errors.piece || errors.libelle || errors.global || Object.keys(errors.lignes).length > 0,
   );
 }
 
@@ -168,6 +180,9 @@ export function validateEcriture(draft: EcritureDraft, ctx: ValidationContext, p
   else if (!isValidIsoDate(draft.date)) errors.date = 'Date invalide.';
   else if (draft.date < ctx.exercice.debut || draft.date > ctx.exercice.fin) errors.date = 'La date doit être dans l’exercice.';
 
+  if (draft.ordre !== undefined && (!Number.isInteger(draft.ordre) || draft.ordre < 1 || draft.ordre > ORDRE_MAX)) {
+    errors.ordre = 'Un nombre : 1, 2, 3…';
+  }
   if (draft.piece.trim().length > PIECE_MAX) errors.piece = `${PIECE_MAX} caractères au maximum.`;
   const libelle = draft.libelle.trim();
   if (libelle.length > LIBELLE_ECRITURE_MAX) errors.libelle = `${LIBELLE_ECRITURE_MAX} caractères au maximum.`;
@@ -207,6 +222,7 @@ export function cleanEcriture(draft: EcritureDraft): EcritureDraft {
   return {
     journal: draft.journal,
     date: draft.date,
+    ...(draft.ordre ? { ordre: draft.ordre } : {}),
     piece: draft.piece.trim(),
     libelle,
     lignes: draft.lignes
@@ -226,11 +242,6 @@ export function ligneDEquilibre(lignes: LigneEcriture[]): Pick<LigneEcriture, 'd
 /** ACH-2026-00012 */
 export function formatNumero(journal: string, annee: number, sequence: number): string {
   return `${journal}-${annee}-${String(sequence).padStart(5, '0')}`;
-}
-
-/** Key of the sequence counter of a journal for an exercice. */
-export function compteurKey(journal: string, annee: number): string {
-  return `${journal}-${annee}`;
 }
 
 /**
@@ -310,19 +321,38 @@ export function genererLignes(s: SaisieRapide): LigneEcriture[] {
       : [line(s.compteTiers, s.montant, 0), line(s.contrepartie, 0, s.montant)];
   }
   const v = ventiler(s.montant, s.taux, s.timbre);
-  if (s.journalType === 'ventes') {
+  return lignesFacture({ ventes: s.journalType === 'ventes', compteTiers: s.compteTiers, bases: [{ compte: s.compteHT, ht: v.ht }], tva: v.tva, timbre: v.timbre, libelle: lib });
+}
+
+export interface Facture {
+  ventes: boolean;
+  compteTiers: string;
+  /** Amounts before tax, per sales or purchase account. */
+  bases: { compte: string; ht: Millimes }[];
+  tva: Millimes;
+  timbre: Millimes;
+  libelle: string;
+}
+
+/** Lines of an invoice; with negative amounts (avoir), debit and credit are swapped. */
+export function lignesFacture({ ventes, compteTiers, bases, tva, timbre, libelle }: Facture): LigneEcriture[] {
+  /** Positive = debit. */
+  const line = (compte: string, montant: Millimes): LigneEcriture[] =>
+    montant === 0 ? [] : [{ compte, libelle, debit: Math.max(montant, 0), credit: Math.max(-montant, 0) }];
+  const ttc = bases.reduce((t, b) => t + b.ht, 0) + tva + timbre;
+  if (ventes) {
     return [
-      line(s.compteTiers, v.ttc, 0),
-      line(s.compteHT, 0, v.ht),
-      ...(v.tva ? [line(COMPTES.tvaCollectee, 0, v.tva)] : []),
-      ...(v.timbre ? [line(COMPTES.timbreCollecte, 0, v.timbre)] : []),
+      ...line(compteTiers, ttc),
+      ...bases.flatMap((b) => line(b.compte, -b.ht)),
+      ...line(COMPTES.tvaCollectee, -tva),
+      ...line(COMPTES.timbreCollecte, -timbre),
     ];
   }
   return [
-    line(s.compteHT, v.ht, 0),
-    ...(v.tva ? [line(COMPTES.tvaDeductible, v.tva, 0)] : []),
-    ...(v.timbre ? [line(COMPTES.timbreCharge, v.timbre, 0)] : []),
-    line(s.compteTiers, 0, v.ttc),
+    ...bases.flatMap((b) => line(b.compte, b.ht)),
+    ...line(COMPTES.tvaDeductible, tva),
+    ...line(COMPTES.timbreCharge, timbre),
+    ...line(compteTiers, -ttc),
   ];
 }
 
@@ -373,7 +403,7 @@ export function matchesEcriture(e: Ecriture, query: string): boolean {
   const q = normalize(query.trim());
   if (!q) return true;
   const digits = q.replace(/[\s., ]/g, '');
-  const haystack = normalize([e.numero, e.piece, e.libelle, e.journal, ...e.lignes.flatMap((l) => [l.compte, l.libelle])].join(' '));
+  const haystack = normalize([e.numero, `n°${e.ordre}`, e.piece, e.libelle, e.journal, ...e.lignes.flatMap((l) => [l.compte, l.libelle])].join(' '));
   if (haystack.includes(q)) return true;
   if (/^\d+$/.test(digits)) {
     return e.lignes.some((l) => {
@@ -387,7 +417,7 @@ export function matchesEcriture(e: Ecriture, query: string): boolean {
 
 export function sortEcritures(ecritures: Ecriture[]): Ecriture[] {
   return [...ecritures].sort(
-    (a, b) => a.date.localeCompare(b.date) || a.journal.localeCompare(b.journal) || a.creeLe.localeCompare(b.creeLe),
+    (a, b) => a.date.localeCompare(b.date) || a.journal.localeCompare(b.journal) || a.ordre - b.ordre || a.creeLe.localeCompare(b.creeLe),
   );
 }
 
@@ -400,13 +430,13 @@ export function comptesUtilises(ecritures: Ecriture[]): Set<string> {
 
 /** One row per line, semicolon-separated + UTF-8 BOM (opens in French Excel). */
 export function ecrituresToCsv(ecritures: Ecriture[]): string {
-  const rows = [['Journal', 'N°', 'Date', 'Pièce', 'Compte', 'Libellé', 'Débit', 'Crédit', 'Statut']];
+  const rows = [['Journal', 'N° de pièce', 'Date', 'N° de facture / Référence', 'Compte', 'Libellé', 'Débit', 'Crédit', 'Statut']];
   for (const e of sortEcritures(ecritures)) {
     const [y, m, d] = e.date.split('-');
     for (const l of e.lignes) {
       rows.push([
         e.journal,
-        e.numero,
+        e.ordre ? String(e.ordre) : '',
         `${d}/${m}/${y}`,
         e.piece,
         l.compte,

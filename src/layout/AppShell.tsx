@@ -8,7 +8,7 @@ import { CommandPalette } from '@/layout/CommandPalette';
 import { useCompany } from '@/lib/company';
 import { pageOf, type Commande } from '@/lib/navigation';
 import { useCurrentUser, useSession } from '@/lib/session';
-import { annulerDemande, demanderAction, estModifie, runPageAction, useActionsVisibles, type ActionId } from './actions';
+import { annulerDemande, demanderAction, estModifie, resteAValider, runPageAction, useActionsVisibles, type ActionId } from './actions';
 import { ActionsPanel, BOUTONS, type BoutonId, type EtatBouton } from './ActionsPanel';
 import { Calculatrice, ChoixImport, PremiersPas, RaccourcisClavier } from './Dialogues';
 import { MenuBar } from './MenuBar';
@@ -140,7 +140,7 @@ export default function AppShell() {
   // Links, menus and the browser's Back button all go through here.
   const blocker = useBlocker(
     ({ currentLocation: ici, nextLocation: la }) =>
-      !autorise.current && estModifie() && (ici.pathname !== la.pathname || journalDe(ici.search) !== journalDe(la.search)),
+      !autorise.current && (ici.pathname !== la.pathname ? estModifie() : journalDe(ici.search) !== journalDe(la.search) && (estModifie() || resteAValider())),
   );
   const [aside, setAside] = useState<HTMLElement | null>(null);
 
@@ -163,7 +163,13 @@ export default function AppShell() {
     },
     [navigate, proteger, signOut],
   );
-  const shell = useMemo(() => ({ executer, proteger, aside }), [executer, proteger, aside]);
+  // Another journal: the entry page asks to validate first (its own dialog replaces the one below).
+  const autreJournal = blocker.state === 'blocked' && blocker.location.pathname === pathname;
+  const changementJournal = useMemo(
+    () => (autreJournal ? { continuer: () => blocker.proceed?.(), rester: () => blocker.reset?.() } : null),
+    [autreJournal, blocker],
+  );
+  const shell = useMemo(() => ({ executer, proteger, changementJournal, aside }), [executer, proteger, changementJournal, aside]);
 
   const demanderFermeture = (path: string) => {
     if (path === pathname) proteger(() => fermer(path));
@@ -231,7 +237,7 @@ export default function AppShell() {
     return () => window.removeEventListener('beforeunload', onLeave);
   }, [visibles.modifie]);
 
-  const bloque = blocker.state === 'blocked';
+  const bloque = blocker.state === 'blocked' && blocker.location.pathname !== pathname;
 
   return (
     <ShellContext.Provider value={shell}>
@@ -271,11 +277,11 @@ export default function AppShell() {
       <ChoixImport
         open={dialogue === 'import'}
         onClose={closeDialogue}
-        onChoix={(path) => {
+        onChoix={(path, direct) => {
           closeDialogue();
           if (path === pathname) runPageAction('importer');
           else {
-            demanderAction(path, 'importer');
+            if (direct) demanderAction(path, 'importer');
             navigate(path);
           }
         }}

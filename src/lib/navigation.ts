@@ -6,6 +6,7 @@ import {
   ChartPie,
   Files,
   FileText,
+  FileUp,
   House,
   Landmark,
   LayoutList,
@@ -46,11 +47,18 @@ const PAGES = {
     description: 'Les actions les plus courantes et les chiffres de la société.',
   },
   saisie: {
-    label: 'Saisie des pièces',
+    label: 'Saisie de journaux',
     path: '/app/saisie',
     icon: SquarePen,
     status: 'ready',
     description: 'Saisie journal par journal et mois par mois.',
+  },
+  importJournaux: {
+    label: 'Importer des journaux',
+    path: '/app/saisie/importer',
+    icon: FileUp,
+    status: 'ready',
+    description: 'Achats, ventes, banque, caisse et OD depuis Excel ou CSV.',
   },
   ecritures: {
     label: 'Liste des écritures',
@@ -86,6 +94,13 @@ const PAGES = {
     icon: Wallet,
     status: 'ready',
     description: 'Reprise des soldes au début de l’exercice.',
+  },
+  importBalance: {
+    label: 'Importer la balance précédente',
+    path: '/app/comptabilite/importer-balance',
+    icon: FileUp,
+    status: 'ready',
+    description: 'La balance de clôture d’une année ouvre l’année suivante.',
   },
   balance: {
     label: 'Balance',
@@ -252,11 +267,12 @@ export const MENUS: { label: string; items: MenuEntry[] }[] = [
       { label: 'Fermer la session', commande: 'quitter' },
     ],
   },
-  { label: 'Bases', items: [page(PAGES.comptes), page(PAGES.journaux), page(PAGES.tiers), page(PAGES.ouverture)] },
+  { label: 'Bases', items: [page(PAGES.comptes), page(PAGES.journaux), page(PAGES.tiers), page(PAGES.ouverture), page(PAGES.importBalance)] },
   {
     label: 'Saisies',
     items: [
       page(PAGES.saisie),
+      page(PAGES.importJournaux),
       page(PAGES.ecritures),
       page(PAGES.facturesClients),
       page(PAGES.facturesFournisseurs),

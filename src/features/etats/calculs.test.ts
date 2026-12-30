@@ -12,6 +12,7 @@ function ecriture(journal: string, date: string, lignes: [string, number, number
     id: `e${n}`,
     journal,
     date,
+    ordre: 1,
     piece: '',
     libelle: '',
     lignes: lignes.map(([compte, d, c]) => ({ compte, libelle: '', debit: d * 1000, credit: c * 1000 })),

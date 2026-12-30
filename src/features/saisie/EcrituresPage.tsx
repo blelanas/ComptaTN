@@ -164,7 +164,7 @@ function EcrituresView() {
             <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-faint" />
             <input
               className="input pl-9"
-              placeholder="Libellé, pièce, compte, montant…"
+              placeholder="Libellé, référence, compte, montant…"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               aria-label="Rechercher"
@@ -230,9 +230,9 @@ function EcrituresView() {
                     />
                   </th>
                   <th className="border-b border-line bg-brand-100 px-3 py-2.5">Journal</th>
-                  <th className="border-b border-line bg-brand-100 px-3 py-2.5">N°</th>
+                  <th className="border-b border-line bg-brand-100 px-3 py-2.5">N° de pièce</th>
                   <th className="border-b border-line bg-brand-100 px-3 py-2.5">Date</th>
-                  <th className="border-b border-line bg-brand-100 px-3 py-2.5">Pièce</th>
+                  <th className="border-b border-line bg-brand-100 px-3 py-2.5">Référence</th>
                   <th className="border-b border-line bg-brand-100 px-3 py-2.5">Libellé</th>
                   <th className="border-b border-line bg-brand-100 px-3 py-2.5 text-right">Débit</th>
                   <th className="border-b border-line bg-brand-100 px-3 py-2.5 text-right">Crédit</th>
@@ -279,11 +279,8 @@ function EcrituresView() {
                           {j ? <JournalCode journal={j} /> : <span className="font-mono text-xs">{e.journal}</span>}
                         </td>
                         <td className="border-b border-line/70 px-3 py-2.5">
-                          {e.statut === 'validee' ? (
-                            <span className="font-mono text-[12.5px] font-semibold">{e.numero}</span>
-                          ) : (
-                            <Badge tone="warning">Brouillard</Badge>
-                          )}
+                          <span className="num mr-2 font-semibold">{e.ordre}</span>
+                          {e.statut === 'brouillard' && <Badge tone="warning">Brouillard</Badge>}
                         </td>
                         <td className="num border-b border-line/70 px-3 py-2.5">{formatDate(e.date)}</td>
                         <td className="border-b border-line/70 px-3 py-2.5 text-muted">{e.piece || '—'}</td>

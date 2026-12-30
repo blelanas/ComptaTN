@@ -20,6 +20,7 @@ import {
   ShoppingBag,
   Sparkles,
   Trash2,
+  Upload,
   UserPlus,
   Wand2,
   X,
@@ -62,15 +63,18 @@ import {
   type LigneEcriture,
   type TauxTva,
 } from './ecritures';
+import { ChangementJournal, raisons } from './ChangementJournal';
+import { LibelleTiers, typesDeTiers } from './LibelleTiers';
 import { JournalCode, JournalModal, type JournalModalState } from './JournauxPage';
 import { JOURNAL_TYPES, type Journal, type JournalType } from './journaux';
 import { MontantInput } from './MontantInput';
-import { AccountPicker, ComptaGate, Field, useAccountLabel, type AccountPickerHandle } from './shared';
+import { AccountPicker, ComptaGate, Field, useAccountLabel, type AccountPickerHandle, type GroupeComptes } from './shared';
+import { dernierNumero, numerosDe, numerosLibres } from './stockage';
 import { useCompta } from './store';
 
 export default function SaisiePage() {
   return (
-    <ComptaGate title="Saisie des pièces">
+    <ComptaGate title="Saisie de journaux">
       <SaisieView />
     </ComptaGate>
   );
@@ -134,6 +138,7 @@ function SaisieView() {
 
   usePageActions({
     ouvrir: { run: () => navigate('/app/saisie/ecritures'), titre: 'Ouvrir la liste des écritures' },
+    importer: { run: () => navigate('/app/saisie/importer'), titre: 'Importer des journaux depuis Excel ou CSV' },
     ...(!journal && { ajouter: { run: () => setModal({ mode: 'create' }), titre: 'Ajouter un journal' } }),
     exporter: folio.length > 0 && {
       run: () => download(`${journalCode}-${moisCourant}-${company.code}.csv`, ecrituresToCsv(folio)),
@@ -156,9 +161,12 @@ function SaisieView() {
         title={journal.libelle}
         description="Ctrl + Entrée valide la pièce, Ctrl + S l’enregistre en brouillard."
         actions={
-          <Link to={`/app/saisie/ecritures?journal=${encodeURIComponent(journal.code)}`} className="btn btn-secondary">
-            <Files className="size-4" /> Toutes les pièces
-          </Link>
+          <>
+            <BoutonImporter />
+            <Link to={`/app/saisie/ecritures?journal=${encodeURIComponent(journal.code)}`} className="btn btn-secondary">
+              <Files className="size-4" /> Toutes les pièces
+            </Link>
+          </>
         }
       />
 
@@ -194,7 +202,9 @@ function SaisieView() {
           journal={journal}
           mois={moisCourant}
           editing={editing}
+          folio={folio}
           onDone={() => setParam({ id: null })}
+          onOpen={(id) => setParam({ id })}
         />
       )}
 
@@ -218,6 +228,14 @@ const JOURNAL_ICONE: Record<JournalType, LucideIcon> = {
 /** Entry page of a journal, on the month being worked on. */
 const lienJournal = (code: string, mois: string) => `/app/saisie?journal=${encodeURIComponent(code)}&mois=${mois}`;
 
+function BoutonImporter() {
+  return (
+    <Link to="/app/saisie/importer" className="btn btn-secondary">
+      <Upload className="size-4" /> Importer un fichier
+    </Link>
+  );
+}
+
 /** First screen of the page: one card per journal, nothing else. */
 function ChoixJournal({
   actifs,
@@ -239,7 +257,7 @@ function ChoixJournal({
   };
   return (
     <>
-      <PageHeader title="Que voulez-vous saisir ?" description={`Choisissez un journal. ${moisLabel(mois)}.`} />
+      <PageHeader title="Saisie de journaux" description={`Choisissez un journal. ${moisLabel(mois)}.`} actions={<BoutonImporter />} />
       <ul className="grid gap-3.5 sm:grid-cols-2 2xl:grid-cols-3">
         {actifs.map((j) => {
           const Icone = JOURNAL_ICONE[j.type];
@@ -356,16 +374,35 @@ function newDraft(journal: Journal, mois: string): EcritureDraft {
   return { journal: journal.code, date: defaultDate(mois), piece: '', libelle: '', lignes: [emptyLigne(), emptyLigne()] };
 }
 
+const brouillonDe = (e: Ecriture): EcritureDraft => ({
+  journal: e.journal,
+  date: e.date,
+  ordre: e.ordre || undefined,
+  piece: e.piece,
+  libelle: e.libelle,
+  lignes: e.lignes.map((l) => ({ ...l })),
+});
+
+/** What the user can change, to know whether something is not saved. */
+const contenu = (d: EcritureDraft) => JSON.stringify([d.date, d.ordre, d.piece, d.libelle, d.lignes]);
+
+const SANS_TYPE: Tiers['type'][] = [];
+
 function EcritureForm({
   journal,
   mois,
   editing,
+  folio,
   onDone,
+  onOpen,
 }: {
   journal: Journal;
   mois: string;
   editing: Ecriture | undefined;
+  /** Entries of this journal and month. */
+  folio: Ecriture[];
   onDone: () => void;
+  onOpen: (id: string) => void;
 }) {
   const compta = useCompta();
   const { accounts, status: planStatus } = usePlanComptable();
@@ -377,11 +414,7 @@ function EcritureForm({
   const ferme = !validee && !journal.actif;
   const locked = validee || ferme;
 
-  const [draft, setDraft] = useState<EcritureDraft>(() =>
-    editing
-      ? { journal: editing.journal, date: editing.date, piece: editing.piece, libelle: editing.libelle, lignes: editing.lignes.map((l) => ({ ...l })) }
-      : newDraft(journal, mois),
-  );
+  const [draft, setDraft] = useState<EcritureDraft>(() => (editing ? brouillonDe(editing) : newDraft(journal, mois)));
   /** null until a save is tried; then errors are shown live (true = validation rules). */
   const [checkMode, setCheckMode] = useState<boolean | null>(null);
   const [busy, setBusy] = useState<'draft' | 'valider' | null>(null);
@@ -390,7 +423,10 @@ function EcritureForm({
   const [rapideKey, setRapideKey] = useState(0);
   /** An amount is typed in the quick entry: leaving would lose it. */
   const [rapide, setRapide] = useState(false);
-  const { proteger } = useShell();
+  /** Customer or supplier chosen in the label, for the quick entry. */
+  const [tiersChoisi, setTiersChoisi] = useState<Tiers | null>(null);
+  const [nouveauTiers, setNouveauTiers] = useState<{ type: Tiers['type']; nom: string } | null>(null);
+  const { proteger, changementJournal } = useShell();
   const pieceRef = useRef<HTMLInputElement>(null);
   const pickers = useRef<(AccountPickerHandle | null)[]>([]);
   const amounts = useRef<(HTMLInputElement | null)[]>([]);
@@ -405,6 +441,25 @@ function EcritureForm({
     pickers.current[focusLine]?.focus();
     setFocusLine(null);
   }, [focusLine]);
+
+  // N° de pièce: one sequence per journal and exercice. Nothing typed = the next one.
+  const utilises = useMemo(() => numerosDe(compta.ecritures, journal.code), [compta.ecritures, journal.code]);
+  const dernier = dernierNumero(utilises);
+  const libres = useMemo(() => numerosLibres(utilises), [utilises]);
+  const numeroPris = draft.ordre !== undefined && draft.ordre !== editing?.ordre && utilises.has(draft.ordre);
+
+  const types = useMemo(() => (locked ? SANS_TYPE : typesDeTiers(journal.type)), [locked, journal.type]);
+  /** The account goes on the line already meant for a tiers, else on the first free line. */
+  const choisirTiers = (tiers: Tiers, libelle: string) => {
+    setTiersChoisi(tiers);
+    setDraft((d) => {
+      const collectif = tiers.type === 'client' ? '411' : '401';
+      let i = d.lignes.findIndex((l) => l.compte.startsWith(collectif));
+      if (i < 0) i = d.lignes.findIndex((l) => !l.compte);
+      const lignes = i < 0 ? [...d.lignes, { ...emptyLigne(), compte: tiers.compte }] : d.lignes.map((l, k) => (k === i ? { ...l, compte: tiers.compte } : l));
+      return { ...d, libelle, lignes };
+    });
+  };
 
   const t = totaux(draft.lignes.filter((l) => !isEmptyLigne(l)));
   const ctx = { accounts, journaux: compta.journaux, exercice };
@@ -428,27 +483,35 @@ function EcritureForm({
   const removeLigne = (i: number) =>
     setDraft((d) => ({ ...d, lignes: d.lignes.length > 1 ? d.lignes.filter((_, k) => k !== i) : [emptyLigne()] }));
 
+  const vider = (date?: string) => {
+    const vierge = newDraft(journal, mois);
+    setDraft(date ? { ...vierge, date } : vierge);
+    setCheckMode(null);
+    setTiersChoisi(null);
+    setRapideKey((k) => k + 1);
+  };
+
+  /** Saves the form. The number shown is reserved with the entry: if someone took it first, the next one is given. */
+  const enregistrer = async (valider: boolean) => {
+    const prevu = draft.ordre ?? dernier + 1;
+    const saved = await compta.saveEcriture({ ...draft, ordre: prevu }, editing, valider, draft.ordre !== undefined);
+    if (saved.ordre !== prevu) toast(`Le n° ${prevu} vient d’être pris : cette pièce a reçu le n° ${saved.ordre}.`);
+    return saved;
+  };
+
   const save = async (valider: boolean) => {
     if (locked || busy || planStatus !== 'ready') return;
     const found = validateEcriture(draft, ctx, valider);
     setCheckMode(valider);
-    if (hasErrors(found)) return;
+    if (hasErrors(found) || numeroPris) return;
     setBusy(valider ? 'valider' : 'draft');
     try {
-      const saved = await compta.saveEcriture(draft, editing, valider);
-      toast(
-        saved.statut === 'validee'
-          ? `Écriture validée · n° ${saved.numero}`
-          : editing
-            ? 'Brouillard mis à jour'
-            : 'Écriture enregistrée en brouillard',
-      );
+      const saved = await enregistrer(valider);
+      toast(`Pièce n° ${saved.ordre} ${saved.statut === 'validee' ? 'validée' : editing ? 'mise à jour' : 'enregistrée en brouillard'}`);
       if (editing) onDone();
       else {
         // Next entry: same journal and date, empty fields.
-        setDraft({ ...newDraft(journal, mois), date: draft.date });
-        setCheckMode(null);
-        setRapideKey((k) => k + 1);
+        vider(draft.date);
         setTimeout(() => pieceRef.current?.focus(), 0);
       }
     } catch (e) {
@@ -462,7 +525,7 @@ function EcritureForm({
     if (!editing) return;
     try {
       await compta.deleteEcriture(editing);
-      toast('Brouillard supprimé');
+      toast(`Brouillard supprimé : le n° ${editing.ordre} est de nouveau libre`);
       onDone();
     } catch (e) {
       toast(errorMessage(e), 'danger');
@@ -472,10 +535,23 @@ function EcritureForm({
   const vide = !draft.piece.trim() && !draft.libelle.trim() && draft.lignes.every(isEmptyLigne);
   const modifie =
     !locked &&
-    (rapide || (editing
-      ? JSON.stringify([draft.date, draft.piece, draft.libelle, draft.lignes]) !==
-        JSON.stringify([editing.date, editing.piece, editing.libelle, editing.lignes.map((l) => ({ ...l }))])
-      : !vide));
+    (rapide || (editing ? contenu(draft) !== contenu(brouillonDe(editing)) : !vide));
+  // The opening balance is validated on its own page.
+  const enAttente = journal.type === 'an' || ferme ? [] : folio.filter((e) => e.statut === 'brouillard' && !(modifie && e.id === editing?.id));
+
+  const validerEtChanger = async (continuer: () => void) => {
+    setBusy('valider');
+    try {
+      if (modifie) await enregistrer(true);
+      if (enAttente.length > 0) await compta.validerEcritures(enAttente);
+      const n = enAttente.length + (modifie ? 1 : 0);
+      if (n > 0) toast(`${n} écriture${n > 1 ? 's' : ''} validée${n > 1 ? 's' : ''}`);
+      continuer();
+    } catch (e) {
+      toast(errorMessage(e), 'danger');
+      setBusy(null);
+    }
+  };
   usePageActions({
     ajouter: editing
       ? { run: onDone, titre: 'Saisir une nouvelle pièce', inactif: modifie }
@@ -486,6 +562,7 @@ function EcritureForm({
       titre: validee ? 'Une écriture validée ne se supprime pas' : ferme ? 'Ce journal est fermé' : 'Supprimer ce brouillard',
     },
     modifie,
+    aValider: modifie || enAttente.length > 0,
   });
 
   const onKeyDown = (e: React.KeyboardEvent) => {
@@ -519,7 +596,7 @@ function EcritureForm({
       <div className="flex flex-wrap items-center gap-3 border-b border-line px-5 py-3">
         <JournalCode journal={journal} />
         <h2 className="font-bold">
-          {editing ? (validee ? `Écriture ${editing.numero}` : ferme ? 'Brouillard' : 'Modifier le brouillard') : 'Nouvelle écriture'}
+          {editing ? `Pièce n° ${editing.ordre}` : 'Nouvelle pièce'}
         </h2>
         {editing && (
           <Badge tone={validee ? 'success' : 'warning'}>{validee ? 'Validée' : 'Brouillard'}</Badge>
@@ -554,7 +631,7 @@ function EcritureForm({
         </div>
       )}
 
-      <div className="grid gap-4 px-5 pt-4 sm:grid-cols-[11rem_10rem_1fr]">
+      <div className="grid items-start gap-4 px-5 pt-4 sm:grid-cols-2 xl:grid-cols-[10.5rem_9rem_12rem_1fr]">
         <Field label="Date" error={shown?.date}>
           <input
             type="date"
@@ -566,23 +643,65 @@ function EcritureForm({
             onChange={(e) => setDraft((d) => ({ ...d, date: e.target.value }))}
           />
         </Field>
-        <Field label="N° de pièce" error={shown?.piece}>
+        <div>
+          <Field label="N° de pièce" error={numeroPris ? `Le n° ${draft.ordre} est déjà utilisé.` : shown?.ordre}>
+            <input
+              className="input num font-semibold"
+              inputMode="numeric"
+              value={draft.ordre ?? (editing ? '' : dernier + 1)}
+              disabled={locked}
+              aria-invalid={numeroPris || undefined}
+              onFocus={(e) => e.currentTarget.select()}
+              onChange={(e) => {
+                const n = Number(e.target.value.replace(/\D/g, '').slice(0, 6));
+                setDraft((d) => ({ ...d, ordre: n || undefined }));
+              }}
+            />
+          </Field>
+          {!locked && (
+            <p className="mt-1 text-xs text-muted">
+              {dernier > 0 ? `Dernier n° utilisé : ${dernier}` : 'Première pièce du journal'}
+              {libres.length > 0 && (
+                <span className="block">
+                  {libres.length > 1 ? 'Numéros libres : ' : 'Numéro libre : '}
+                  {libres.map((n, i) => (
+                    <span key={n}>
+                      {i > 0 && ', '}
+                      <button
+                        type="button"
+                        className="num px-0.5 font-semibold text-brand-700 underline underline-offset-2"
+                        title={`Donner le n° ${n} à cette pièce`}
+                        onClick={() => setDraft((d) => ({ ...d, ordre: n }))}
+                      >
+                        {n}
+                      </button>
+                    </span>
+                  ))}
+                </span>
+              )}
+            </p>
+          )}
+        </div>
+        <Field label="N° de facture / Référence" error={shown?.piece}>
           <input
             ref={pieceRef}
             className="input"
             value={draft.piece}
             disabled={locked}
             onChange={(e) => setDraft((d) => ({ ...d, piece: e.target.value }))}
-            placeholder={journal.type === 'achats' ? 'FA-2031' : journal.type === 'ventes' ? 'FV-0012' : 'Réf.'}
+            placeholder="Facultatif"
           />
         </Field>
         <Field label="Libellé" error={shown?.libelle}>
-          <input
-            className="input"
+          <LibelleTiers
             value={draft.libelle}
+            onChange={(libelle) => setDraft((d) => ({ ...d, libelle }))}
+            tiers={compta.tiers}
+            types={types}
+            onTiers={choisirTiers}
+            onCreer={(type, nom) => setNouveauTiers({ type, nom })}
             disabled={locked}
-            onChange={(e) => setDraft((d) => ({ ...d, libelle: e.target.value }))}
-            placeholder={journal.type === 'achats' || journal.type === 'ventes' ? 'Facture Sahel Équipements' : 'Libellé de l’écriture'}
+            placeholder={types.length > 1 ? 'Nom du client ou du fournisseur' : types[0] ? `Nom du ${types[0]}` : 'Libellé de l’écriture'}
           />
         </Field>
       </div>
@@ -593,6 +712,7 @@ function EcritureForm({
           key={rapideKey}
           journal={journal}
           libelle={draft.libelle}
+          tiersChoisi={tiersChoisi}
           onFill={(lignes, libelle) => {
             setDraft((d) => ({ ...d, libelle: d.libelle || libelle, lignes: [...lignes, emptyLigne()] }));
             setCheckMode(null);
@@ -735,10 +855,50 @@ function EcritureForm({
         onClose={() => setConfirmDelete(false)}
         onConfirm={() => void remove()}
         title="Supprimer ce brouillard ?"
-        message="L’écriture n’a pas encore de numéro : elle sera supprimée définitivement."
+        message={`La pièce n° ${editing?.ordre ?? ''} sera supprimée définitivement et son numéro sera de nouveau libre.`}
         confirmLabel="Supprimer"
         danger
       />
+      <TiersModal
+        state={nouveauTiers && { mode: 'create', ...nouveauTiers }}
+        onClose={() => setNouveauTiers(null)}
+        onCreated={(cree) => choisirTiers(cree, nouveauTiers ? draft.libelle.replace(nouveauTiers.nom, cree.nom) : draft.libelle)}
+      />
+      {changementJournal && (
+        <ChangementJournal
+          journal={journal.libelle}
+          mois={moisLabel(mois)}
+          saisie={
+            modifie
+              ? {
+                  titre: `${editing ? `N° ${editing.ordre}, modifiée` : 'Saisie en cours'} · ${draft.libelle.trim() || 'Sans libellé'}`,
+                  modification: Boolean(editing),
+                  raisons: [
+                    ...(rapide ? ['La saisie rapide n’est pas terminée : cliquez sur « Remplir les lignes ».'] : []),
+                    ...(numeroPris ? [`Le n° ${draft.ordre} est déjà utilisé.`] : []),
+                    ...(rapide && vide ? [] : raisons(validateEcriture(draft, ctx, true))),
+                  ],
+                }
+              : null
+          }
+          brouillards={enAttente}
+          ctx={ctx}
+          busy={busy !== null}
+          onValider={() => void validerEtChanger(changementJournal.continuer)}
+          onRester={changementJournal.rester}
+          onAbandonner={() => {
+            if (!editing) return vider();
+            setDraft(brouillonDe(editing));
+            setCheckMode(null);
+            setRapideKey((k) => k + 1);
+          }}
+          onSupprimer={(e) => void compta.deleteEcriture(e).catch((err) => toast(errorMessage(err), 'danger'))}
+          onCorriger={(e) => {
+            changementJournal.rester();
+            onOpen(e.id);
+          }}
+        />
+      )}
     </section>
   );
 }
@@ -761,6 +921,12 @@ function Equilibre({ ecart, total }: { ecart: Millimes; total: Millimes }) {
 
 // ───────────────────────────── Quick entry ─────────────────────────────
 
+const COMPTES_PRODUIT: GroupeComptes[] = [{ titre: 'Produits (classe 7)', prefixes: ['7'] }];
+const COMPTES_CHARGE: GroupeComptes[] = [
+  { titre: 'Charges (classe 6)', prefixes: ['6'] },
+  { titre: 'Immobilisations (classe 2)', prefixes: ['2'] },
+];
+
 /**
  * Three fields → the lines. Achats / ventes: tiers + HT + taux de TVA (+ timbre).
  * Banque / caisse: tiers + montant, encaissement or décaissement.
@@ -768,9 +934,12 @@ function Equilibre({ ecart, total }: { ecart: Millimes; total: Millimes }) {
 function SaisieRapide({
   journal,
   libelle,
+  tiersChoisi,
   onFill,
   onSaisie,
 }: {
+  /** Chosen in the label of the entry. */
+  tiersChoisi: Tiers | null;
   /** Tells whether an amount is typed here. */
   onSaisie: (enCours: boolean) => void;
   journal: Journal;
@@ -779,9 +948,14 @@ function SaisieRapide({
 }) {
   const { tiers } = useCompta();
   const isPayment = journal.type === 'banque' || journal.type === 'caisse';
-  const [encaissement, setEncaissement] = useState(true);
+  const [encaissement, setEncaissement] = useState(tiersChoisi?.type !== 'fournisseur');
   const kind: Tiers['type'] = isPayment ? (encaissement ? 'client' : 'fournisseur') : journal.type === 'ventes' ? 'client' : 'fournisseur';
-  const [tiersId, setTiersId] = useState('');
+  const [tiersId, setTiersId] = useState(tiersChoisi?.id ?? '');
+  useEffect(() => {
+    if (!tiersChoisi) return;
+    setEncaissement(tiersChoisi.type === 'client');
+    setTiersId(tiersChoisi.id);
+  }, [tiersChoisi]);
   const [montant, setMontant] = useState<Millimes>(0);
   const [taux, setTaux] = useState<TauxTva>(19);
   const [timbre, setTimbre] = useState(journal.type === 'ventes');
@@ -907,7 +1081,7 @@ function SaisieRapide({
               </div>
             </fieldset>
             <Field label={journal.type === 'ventes' ? 'Compte de produit' : 'Compte de charge'}>
-              <AccountPicker value={compteHT} onChange={setCompteHT} prefixes={journal.type === 'ventes' ? ['7'] : ['6', '2']} ariaLabel="Compte HT" />
+              <AccountPicker value={compteHT} onChange={setCompteHT} groupes={journal.type === 'ventes' ? COMPTES_PRODUIT : COMPTES_CHARGE} ariaLabel={journal.type === 'ventes' ? 'Compte de produit' : 'Compte de charge'} />
             </Field>
           </>
         )}
@@ -1018,9 +1192,9 @@ function Folio({
           <table className="w-full min-w-[720px] text-sm">
             <thead>
               <tr className="text-left text-[13px] font-semibold text-brand-800">
-                <th className="border-b border-line bg-brand-100 px-4 py-2 pl-5">N°</th>
+                <th className="border-b border-line bg-brand-100 px-4 py-2 pl-5">N° de pièce</th>
                 <th className="border-b border-line bg-brand-100 px-4 py-2">Date</th>
-                <th className="border-b border-line bg-brand-100 px-4 py-2">Pièce</th>
+                <th className="border-b border-line bg-brand-100 px-4 py-2">Référence</th>
                 <th className="border-b border-line bg-brand-100 px-4 py-2">Libellé</th>
                 <th className="border-b border-line bg-brand-100 px-4 py-2 text-right">Débit</th>
                 <th className="border-b border-line bg-brand-100 px-4 py-2 text-right">Crédit</th>
@@ -1039,11 +1213,8 @@ function Folio({
                     )}
                   >
                     <td className="border-b border-line/70 px-4 py-2.5 pl-5">
-                      {e.statut === 'validee' ? (
-                        <span className="font-mono text-[12.5px] font-semibold">{e.numero}</span>
-                      ) : (
-                        <Badge tone="warning">Brouillard</Badge>
-                      )}
+                      <span className="num mr-2 font-semibold">{e.ordre}</span>
+                      {e.statut === 'brouillard' && <Badge tone="warning">Brouillard</Badge>}
                     </td>
                     <td className="num border-b border-line/70 px-4 py-2.5">{formatDate(e.date)}</td>
                     <td className="border-b border-line/70 px-4 py-2.5 text-muted">{e.piece || '—'}</td>

@@ -1,12 +1,14 @@
 import clsx from 'clsx';
 import { ChartPie, CheckCircle2, ChevronRight, CircleAlert, FileDown, FileSpreadsheet, Scale, TrendingUp, TriangleAlert } from 'lucide-react';
 import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { flushSync } from 'react-dom';
 import { Link } from 'react-router-dom';
 import { PageHeader, useToast } from '@/components/ui';
 import { exercicePrecedent } from '@/features/consultation/calculs';
 import { periodeLabel, PrintTitle, TH, useJournauxAN, useLibelles, usePeriode } from '@/features/consultation/shared';
 import { moisDeExercice, type Ecriture } from '@/features/saisie/ecritures';
 import { ComptaGate } from '@/features/saisie/shared';
+import type { BalancePrecedente } from '@/features/saisie/stockage';
 import { useCompta } from '@/features/saisie/store';
 import { formatDate, todayIso } from '@/features/societes/model';
 import { usePageActions } from '@/layout/actions';
@@ -21,12 +23,14 @@ import {
   calculerEtats,
   controles,
   detailLigne,
+  etatsDepuisSoldes,
   lignesUtiles,
   PASSIFS,
   RESULTAT,
   totalActifs,
   totalPassifs,
   type Controle,
+  type Etats,
   type LigneEtat,
   type TypeEtat,
 } from './calculs';
@@ -45,34 +49,35 @@ const ONGLETS: { id: TypeEtat; label: string; icon: typeof Scale }[] = [
   { id: 'resultat', label: 'État de résultat', icon: TrendingUp },
 ];
 
-type Precedent = { status: 'aucun' | 'loading' } | { status: 'error'; message: string } | { status: 'ready'; ecritures: Ecriture[] };
+type Precedent = { status: 'loading' } | { status: 'error'; message: string } | { status: 'ready'; ecritures: Ecriture[]; cloture: BalancePrecedente | null };
 
-/** Entries of the exercice before this one, for the comparison column. */
+/** Imported closing balance and entries of the exercice before this one, for the comparison column. */
 function usePrecedent() {
   const { company, exercice, dataVersion } = useCompany();
   const { repo } = useCurrentUser();
   const precedent = exercicePrecedent(exercice, company.exercices);
   const mois = precedent ? moisDeExercice(precedent).join(',') : '';
   const [essai, setEssai] = useState(0);
-  const cle = `${company.id}|${mois}|${dataVersion}|${essai}`;
+  const cle = `${company.id}|${exercice.annee}|${mois}|${dataVersion}|${essai}`;
   const [charge, setCharge] = useState<{ cle: string; valeur: Precedent } | null>(null);
 
   useEffect(() => {
-    if (!mois) return;
     let cancelled = false;
-    repo
-      .loadEcritures(company.id, mois.split(','))
-      .then((ecritures) => !cancelled && setCharge({ cle, valeur: { status: 'ready', ecritures } }))
+    Promise.all([mois ? repo.loadEcritures(company.id, mois.split(',')) : [], repo.loadBalancePrecedente(company.id, exercice.annee)])
+      .then(([ecritures, cloture]) => !cancelled && setCharge({ cle, valeur: { status: 'ready', ecritures, cloture } }))
       .catch((e) => !cancelled && setCharge({ cle, valeur: { status: 'error', message: errorMessage(e) } }));
     return () => {
       cancelled = true;
     };
-  }, [repo, company.id, mois, cle]);
+  }, [repo, company.id, exercice.annee, mois, cle]);
 
   // Never show the entries of another company or exercice while the right ones load.
-  const etat: Precedent = !mois ? { status: 'aucun' } : charge?.cle === cle ? charge.valeur : { status: 'loading' };
+  const etat: Precedent = charge?.cle === cle ? charge.valeur : { status: 'loading' };
   return { precedent, etat, reessayer: () => setEssai((n) => n + 1) };
 }
+
+/** A balance taken after the result was carried has no charge nor income to compare with. */
+const avecResultat = (e: Etats) => [...e.soldes].some(([c, s]) => s !== 0 && (c[0] === '6' || c[0] === '7'));
 
 function EtatsView() {
   const { ecritures } = useCompta();
@@ -86,13 +91,19 @@ function EtatsView() {
   const type: TypeEtat = params.get('etat') === 'resultat' ? 'resultat' : 'bilan';
   const toutDetailler = params.get('detail') === '1';
   const [ouvertes, setOuvertes] = useState<Set<string>>(new Set());
+  const [toutImprimer, setToutImprimer] = useState(false);
 
   const { au, brouillards } = periode;
   const etats = useMemo(() => calculerEtats(ecritures, { au, brouillards }), [ecritures, au, brouillards]);
 
   const ecrituresPrecedentes = chargement.status === 'ready' ? chargement.ecritures : null;
-  /** Last year when it was kept in Raqib, else the opening balance (bilan only). */
+  const cloture = chargement.status === 'ready' ? chargement.cloture : null;
+  /** The imported closing balance, else the entries of last year, else the opening balance (bilan only). */
   const comparaison = useMemo(() => {
+    if (cloture) {
+      const colonne: ColonneEtat = { date: cloture.au, etats: etatsDepuisSoldes(new Map(cloture.lignes.map((l) => [l.compte, l.debit - l.credit]))) };
+      return { bilan: colonne, resultat: avecResultat(colonne.etats) ? colonne : null, ouverture: false };
+    }
     if (precedent && ecrituresPrecedentes?.some((e) => brouillards || e.statut === 'validee')) {
       const colonne: ColonneEtat = { date: precedent.fin, etats: calculerEtats(ecrituresPrecedentes, { au: precedent.fin, brouillards }) };
       return { bilan: colonne, resultat: colonne, ouverture: false };
@@ -100,16 +111,15 @@ function EtatsView() {
     const ouverture = ecritures.filter((e) => journauxAN.has(e.journal));
     const colonne: ColonneEtat = { date: exercice.debut, etats: calculerEtats(ouverture, { au: exercice.fin, brouillards }) };
     return colonne.etats.soldes.size > 0 ? { bilan: colonne, resultat: null, ouverture: true } : null;
-  }, [precedent, ecrituresPrecedentes, ecritures, journauxAN, brouillards, exercice.debut, exercice.fin]);
+  }, [cloture, precedent, ecrituresPrecedentes, ecritures, journauxAN, brouillards, exercice.debut, exercice.fin]);
 
   const courant: ColonneEtat = { date: au, etats };
   const colonnesBilan = comparaison ? [courant, comparaison.bilan] : [courant];
   const colonnesResultat = comparaison?.resultat ? [courant, comparaison.resultat] : [courant];
-  const colonnes = type === 'bilan' ? colonnesBilan : colonnesResultat;
 
   const points = useMemo(
-    () => controles(etats, ecritures, { au, brouillards }, Boolean(ecrituresPrecedentes?.length), journauxAN),
-    [etats, ecritures, au, brouillards, ecrituresPrecedentes, journauxAN],
+    () => controles(etats, ecritures, { au, brouillards }, Boolean(cloture || ecrituresPrecedentes?.length), journauxAN),
+    [etats, ecritures, au, brouillards, cloture, ecrituresPrecedentes, journauxAN],
   );
   const vide = etats.soldes.size === 0;
   const nbBrouillards = points.find((p) => p.id === 'brouillards')?.valeur ?? 0;
@@ -126,15 +136,20 @@ function EtatsView() {
     editeLe: formatDate(todayIso()),
   });
   const nom = `etats-financiers-${company.code}-${exercice.annee}`;
-  // While last year loads, a file would silently miss its comparison column.
-  const pret = !vide && chargement.status !== 'loading';
+  // Without last year (loading, or load failed), a file would silently miss its comparison column.
+  const pret = !vide && chargement.status === 'ready';
 
   const exporterExcel = () => download(`${nom}.xlsx`, etatsToXlsx(dossier()) as BlobPart, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
   const exporterPdf = () => {
     if (!pdfPeutEcrire(company.raisonSociale + company.matriculeFiscal)) {
       // The standard PDF font has no Arabic letters: the browser's own PDF does.
       toast('Choisissez « Enregistrer au format PDF » dans la fenêtre d’impression.');
-      setTimeout(() => window.print(), 300);
+      setTimeout(() => {
+        // Both statements, like the PDF file: not only the one on screen.
+        window.addEventListener('afterprint', () => setToutImprimer(false), { once: true });
+        flushSync(() => setToutImprimer(true));
+        window.print();
+      }, 300);
       return;
     }
     download(`${nom}.pdf`, etatsToPdf(dossier()) as BlobPart, 'application/pdf');
@@ -142,20 +157,21 @@ function EtatsView() {
 
   usePageActions({ importer: false, exporter: pret && { run: exporterExcel, titre: 'Exporter le bilan et l’état de résultat pour Excel' } });
 
-  const titre = type === 'bilan' ? 'Bilan' : 'État de résultat';
+  const titre = toutImprimer ? 'Bilan et état de résultat' : type === 'bilan' ? 'Bilan' : 'État de résultat';
   const basculer = (id: string) =>
     setOuvertes((s) => {
       const next = new Set(s);
       if (!next.delete(id)) next.add(id);
       return next;
     });
-  const lienGrandLivre = (compte: string) => {
-    const p = new URLSearchParams({ de: compte, a: compte });
+  /** Same date and same drafts as on screen. */
+  const lienGrandLivre = (de: string, a = de) => {
+    const p = new URLSearchParams({ de, a });
     if (au !== exercice.fin) p.set('au', au);
     if (!brouillards) p.set('brouillards', '0');
     return `/app/comptabilite/grand-livre?${p}`;
   };
-  const tableau = (entete: string, lignes: LigneEtat[]) => (
+  const tableau = (entete: string, lignes: LigneEtat[], colonnes: ColonneEtat[]) => (
     <Tableau
       entete={entete}
       lignes={lignes}
@@ -227,7 +243,8 @@ function EtatsView() {
         <Points
           points={points}
           equilibre={totalActifs(etats) === totalPassifs(etats)}
-          precedente={precedent?.annee}
+          precedente={cloture ? Number(cloture.au.slice(0, 4)) : precedent?.annee}
+          lienGrandLivre={lienGrandLivre}
           erreurPrecedent={chargement.status === 'error' ? chargement.message : null}
           reessayer={reessayer}
         />
@@ -243,14 +260,22 @@ function EtatsView() {
           <Link to="/app/saisie" className="btn btn-primary mt-1">
             Saisir une pièce
           </Link>
-        </div>
-      ) : type === 'bilan' ? (
-        <div className="space-y-4">
-          {tableau('Actifs', ACTIFS)}
-          <div className="print:break-before-page">{tableau('Capitaux propres et passifs', PASSIFS)}</div>
+          <Link to="/app/comptabilite/importer-balance" className="btn btn-secondary">
+            Importer la balance précédente
+          </Link>
         </div>
       ) : (
-        tableau('Charges classées par nature', RESULTAT)
+        <div className="space-y-4">
+          {(type === 'bilan' || toutImprimer) && (
+            <>
+              {tableau('Actifs', ACTIFS, colonnesBilan)}
+              <div className="print:break-before-page">{tableau('Capitaux propres et passifs', PASSIFS, colonnesBilan)}</div>
+            </>
+          )}
+          {(type === 'resultat' || toutImprimer) && (
+            <div className={clsx(toutImprimer && 'print:break-before-page')}>{tableau('Charges classées par nature', RESULTAT, colonnesResultat)}</div>
+          )}
+        </div>
       )}
 
       {!vide && (
@@ -275,10 +300,12 @@ function Case({ checked, onChange, children }: { checked: boolean; onChange: (on
 
 // ───────────────────────────── Points to check ─────────────────────────────
 
-function messageDe(p: Controle, precedente: number | undefined): { texte: string; lien?: { to: string; label: string } } {
+type LienGrandLivre = (de: string, a?: string) => string;
+
+function messageDe(p: Controle, precedente: number | undefined, lienGrandLivre: LienGrandLivre): { texte: string; lien?: { to: string; label: string } } {
   const montant = formatMontant(Math.abs(p.valeur));
   const s = p.valeur > 1 ? 's' : '';
-  const compte = (prefixe: string) => `/app/comptabilite/grand-livre?de=${prefixe.padEnd(8, '0')}&a=${prefixe.padEnd(8, '9')}`;
+  const compte = (prefixe: string) => lienGrandLivre(prefixe.padEnd(8, '0'), prefixe.padEnd(8, '9'));
   switch (p.id) {
     case 'desequilibre':
       return { texte: `Le bilan n’est pas équilibré : écart de ${montant}. Une écriture est déséquilibrée.`, lien: { to: '/app/comptabilite/balance', label: 'Voir la balance' } };
@@ -312,12 +339,14 @@ function Points({
   points,
   equilibre,
   precedente,
+  lienGrandLivre,
   erreurPrecedent,
   reessayer,
 }: {
   points: Controle[];
   equilibre: boolean;
   precedente: number | undefined;
+  lienGrandLivre: LienGrandLivre;
   erreurPrecedent: string | null;
   reessayer: () => void;
 }) {
@@ -331,7 +360,7 @@ function Points({
       {erreurPrecedent && (
         <li className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl bg-warning-50 px-3.5 py-2.5 text-warning-600">
           <span>
-            Les montants de {precedente} n’ont pas pu être chargés. {erreurPrecedent}
+            Les montants de l’année précédente n’ont pas pu être chargés : l’export attend. {erreurPrecedent}
           </span>
           <button className="font-semibold underline" onClick={reessayer}>
             Réessayer
@@ -339,7 +368,7 @@ function Points({
         </li>
       )}
       {points.map((p) => {
-        const { texte, lien } = messageDe(p, precedente);
+        const { texte, lien } = messageDe(p, precedente, lienGrandLivre);
         const Icon = p.ton === 'erreur' ? CircleAlert : TriangleAlert;
         return (
           <li

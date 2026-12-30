@@ -40,7 +40,7 @@ interface OverlayProps {
   description?: ReactNode;
   children: ReactNode;
   footer?: ReactNode;
-  size?: 'sm' | 'md' | 'lg';
+  size?: 'sm' | 'md' | 'lg' | 'xl';
 }
 
 export function Modal({ open, onClose, title, description, children, footer, size = 'md' }: OverlayProps) {
@@ -58,6 +58,7 @@ export function Modal({ open, onClose, title, description, children, footer, siz
           size === 'sm' && 'max-w-md',
           size === 'md' && 'max-w-xl',
           size === 'lg' && 'max-w-3xl',
+          size === 'xl' && 'max-w-5xl',
         )}
       >
         <div className="flex items-start justify-between gap-4 px-6 pt-5">

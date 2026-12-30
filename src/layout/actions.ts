@@ -19,6 +19,8 @@ export interface ActionDef {
 export interface PageActionsDef extends Partial<Record<ActionId, ActionDef | false>> {
   /** True while something typed on the page is not saved: closing asks first. */
   modifie?: boolean;
+  /** Entry page: entries of the journal wait for their validation, so the page answers before another journal opens. */
+  aValider?: boolean;
 }
 
 /** What the panel shows: only changes when a button really changes. */
@@ -96,6 +98,9 @@ export function runPageAction(id: ActionId): boolean {
 
 /** True while something typed on the page is not saved. */
 export const estModifie = () => visibles.modifie;
+
+/** True while the entry page holds entries to validate before another journal opens. */
+export const resteAValider = () => [...owners.values()].some((o) => o.def.aValider);
 
 /** Forgets an action asked for another page, once the user is somewhere else. */
 export function annulerDemande(saufPour?: string) {

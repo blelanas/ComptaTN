@@ -140,14 +140,14 @@ function toIso(d: Date): string {
   return d.toISOString().slice(0, 10);
 }
 
-function addDays(iso: string, days: number): string {
+export function addDays(iso: string, days: number): string {
   const d = parseIso(iso)!;
   d.setUTCDate(d.getUTCDate() + days);
   return toIso(d);
 }
 
 /** Same day N months later, clamped to the end of the month. */
-function addMonths(iso: string, months: number): string {
+export function addMonths(iso: string, months: number): string {
   const d = parseIso(iso)!;
   const day = d.getUTCDate();
   d.setUTCDate(1);
@@ -203,6 +203,39 @@ export function nextExercice(exercices: Exercice[]): Exercice {
   const last = sortExercices(exercices)[0];
   const debut = addDays(last.fin, 1);
   return makeExercice(debut, addDays(addMonths(debut, 12), -1));
+}
+
+/** The exercice a date belongs to. */
+export function exerciceDe(date: string, exercices: Exercice[]): Exercice | undefined {
+  return exercices.find((e) => e.debut <= date && date <= e.fin);
+}
+
+/**
+ * The exercice to create for a date outside the existing ones: 12-month years
+ * following the calendar of the nearest exercice, cut so that none overlap.
+ */
+export function exercicePourDate(date: string, exercices: Exercice[]): Exercice | null {
+  if (parseIso(date) === null || exerciceDe(date, exercices)) return null;
+  const tries = sortExercices(exercices);
+  const apres = [...tries].reverse().find((e) => e.debut > date);
+  const avant = tries.find((e) => e.fin < date);
+  if (!apres && !avant) return exerciceCalendaire(Number(date.slice(0, 4)));
+  let ex: Exercice;
+  if (avant) {
+    ex = { ...avant };
+    for (let i = 0; i < 200 && ex.fin < date; i++) {
+      const debut = addDays(ex.fin, 1);
+      ex = makeExercice(debut, addDays(addMonths(debut, 12), -1));
+    }
+    if (apres && ex.fin >= apres.debut) ex = makeExercice(ex.debut, addDays(apres.debut, -1));
+  } else {
+    ex = { ...apres! };
+    for (let i = 0; i < 200 && ex.debut > date; i++) {
+      const fin = addDays(ex.debut, -1);
+      ex = makeExercice(addDays(addMonths(addDays(fin, 1), -12), 0), fin);
+    }
+  }
+  return validateExercice(ex.debut, ex.fin, exercices) === null ? ex : null;
 }
 
 /** The exercice containing today, otherwise the most recent one. */

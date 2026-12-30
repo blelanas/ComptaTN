@@ -1,6 +1,14 @@
 import type { Account } from '@/features/plan-comptable/accounts';
 import type { Ecriture } from '@/features/saisie/ecritures';
 import type { Journal } from '@/features/saisie/journaux';
+import type {
+  BalancePrecedente,
+  DemandeReimputation,
+  ExerciceRef,
+  ImportRecord,
+  LotImport,
+  ResultatReimputation,
+} from '@/features/saisie/stockage';
 import type { Tiers } from '@/features/tiers/model';
 import type { Company, CompanyInfo, Exercice, Invitation } from '@/features/societes/model';
 
@@ -35,17 +43,25 @@ export interface Repository {
   /** Entries of the given months ('2026-01'…), stored month by month. */
   loadEcritures(companyId: string, mois: string[]): Promise<Ecriture[]>;
   /**
-   * Creates or replaces a draft. `ancienMois` is the month it was stored in
-   * when its date moved to another month. Refused if it was validated meanwhile.
+   * Creates or replaces a draft, and gives it its piece number in the same
+   * transaction (never twice the same, even with several users). Refused if it
+   * was validated meanwhile. Returns the entry as saved.
    */
-  saveEcriture(companyId: string, ecriture: Ecriture, ancienMois?: string): Promise<void>;
-  /** Deletes a draft (validated entries cannot be deleted). */
-  deleteEcriture(companyId: string, ecriture: Ecriture): Promise<void>;
-  /**
-   * Validates drafts in one transaction: each gets the next number of its
-   * journal for the exercice (no gaps, even with several users). Returns them validated.
-   */
-  validerEcritures(companyId: string, annee: number, ecritures: Ecriture[], par: string): Promise<Ecriture[]>;
+  saveEcriture(companyId: string, exercice: ExerciceRef, ecriture: Ecriture, options?: OptionsSaisie): Promise<Ecriture>;
+  /** Deletes a draft (validated entries cannot be deleted): its number is free again. */
+  deleteEcriture(companyId: string, exercice: ExerciceRef, ecriture: Ecriture): Promise<void>;
+  /** Locks drafts in one transaction. Returns them validated. */
+  validerEcritures(companyId: string, exercice: ExerciceRef, ecritures: Ecriture[], par: string): Promise<Ecriture[]>;
+  /** Moves lines to another account (see `Livres.reimputer`). */
+  reimputer(companyId: string, exercice: ExerciceRef, demande: DemandeReimputation): Promise<ResultatReimputation>;
+
+  /** Adds the drafts of a file, all or nothing. `exercices`: those the entries belong to. */
+  importer(companyId: string, exercices: ExerciceRef[], lot: LotImport): Promise<Ecriture[]>;
+  loadImports(companyId: string): Promise<ImportRecord[]>;
+  /** Removes every entry of an import (refused once one is validated). Returns how many. */
+  annulerImport(companyId: string, exercices: ExerciceRef[], importId: string): Promise<number>;
+  /** Closing balance imported for the year before this exercice, null when there is none. */
+  loadBalancePrecedente(companyId: string, annee: number): Promise<BalancePrecedente | null>;
 
   /**
    * Deletes journals, tiers, entries, counters and the chart of accounts: the
@@ -71,6 +87,15 @@ export interface Repository {
   declineInvitation(invitation: Invitation): Promise<void>;
 }
 
+export interface OptionsSaisie {
+  /** Month the draft was stored in, when its date moved to another month. */
+  ancienMois?: string;
+  /** The number was typed by the user: refuse it when it is taken. */
+  impose?: boolean;
+  /** Validate it at once, under this name. */
+  validerPar?: string;
+}
+
 /** A free text left on a page. */
 export interface Note {
   texte: string;
@@ -88,12 +113,6 @@ export interface AdminCompany extends Company {
   ecritures: number | null;
   /** Last entry saved or deleted (ISO date-time): accounting activity only. */
   majLe: string | null;
-}
-
-export class EcritureVerrouilleeError extends Error {
-  constructor() {
-    super('Cette écriture a déjà été validée : elle ne peut plus être modifiée.');
-  }
 }
 
 export class DemoLimitError extends Error {

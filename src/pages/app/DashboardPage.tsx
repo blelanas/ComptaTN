@@ -1,201 +1,195 @@
 import clsx from 'clsx';
-import { BookOpen, Landmark, ListTree, ReceiptText, Scale, ShoppingBag, type LucideIcon } from 'lucide-react';
+import { ArrowRight, CalendarCheck, Check, Landmark, ListTree, ReceiptText, Scale, TrendingDown, TrendingUp, Wallet } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { PageHeader } from '@/components/ui';
-import { moisDe, soldeDesComptes, totaux } from '@/features/saisie/ecritures';
-import type { JournalType } from '@/features/saisie/journaux';
+import { usePlanComptable } from '@/features/plan-comptable/store';
+import { soldeDesComptes } from '@/features/saisie/ecritures';
 import { useCompta } from '@/features/saisie/store';
-import { formatDate } from '@/features/societes/model';
 import { usePageActions } from '@/layout/actions';
-import { useEtapes } from '@/layout/etapes';
-import { PageAside, useShell } from '@/layout/shell';
-import { useCompany } from '@/lib/company';
+import { useShell } from '@/layout/shell';
 import { formatMontant } from '@/lib/money';
+import { formatDate } from '@/features/societes/model';
+import { useCompany } from '@/lib/company';
+
+const KPIS = [
+  { label: 'Chiffre d’affaires', hint: 'Classe 7', icon: TrendingUp },
+  { label: 'Charges', hint: 'Classe 6', icon: TrendingDown },
+  { label: 'Trésorerie', hint: 'Banques et caisse', icon: Wallet },
+  { label: 'Résultat provisoire', hint: 'Produits − charges', icon: Scale },
+];
 
 export default function DashboardPage() {
   const { company, exercice } = useCompany();
   const { executer } = useShell();
-  const compta = useCompta();
   usePageActions({ ouvrir: { run: () => executer('societes'), titre: 'Ouvrir une société' } });
+  const { tree, status } = usePlanComptable();
+  const nodes = [...tree.values()];
+  const imputables = nodes.filter((n) => !n.isGroup).length;
+  const personnalises = nodes.filter((n) => n.origine === 'perso').length;
+  const loading = status !== 'ready';
+  const compta = useCompta();
+  const hasEntries = compta.status === 'ready' && compta.ecritures.length > 0;
+  const produits = -soldeDesComptes(compta.soldes, ['7']);
+  const charges = soldeDesComptes(compta.soldes, ['6']);
+  const values = [
+    -soldeDesComptes(compta.soldes, ['70']),
+    charges,
+    soldeDesComptes(compta.soldes, ['53', '54']),
+    produits - charges,
+  ];
 
-  /** Entry page, on the first open journal of that kind. */
-  const saisie = (type: JournalType) => {
-    const j = compta.journaux.find((x) => x.type === type && x.actif);
-    return j ? `/app/saisie?journal=${encodeURIComponent(j.code)}` : '/app/saisie';
-  };
-
-  return (
-    <>
-      <PageHeader
-        title="Que voulez-vous faire ?"
-        description={`${company.raisonSociale}, exercice du ${formatDate(exercice.debut)} au ${formatDate(exercice.fin)}`}
-      />
-      <div className="grid gap-3.5 sm:grid-cols-2 xl:grid-cols-3">
-        <Tuile to={saisie('achats')} icon={ShoppingBag} titre="Saisir un achat" texte="Facture fournisseur, hors taxe" />
-        <Tuile to={saisie('ventes')} icon={ReceiptText} titre="Saisir une vente" texte="Facture client, hors taxe" />
-        <Tuile to={saisie('banque')} icon={Landmark} titre="Saisir un règlement" texte="Banque ou caisse" />
-        <Tuile to="/app/comptabilite/balance" icon={Scale} titre="Voir la balance" texte="Soldes de tous les comptes" />
-        <Tuile to="/app/comptabilite/plan-comptable" icon={ListTree} titre="Chercher un compte" texte="Plan comptable SCE" />
-        <Tuile to="/app/comptabilite/grand-livre" icon={BookOpen} titre="Consulter un compte" texte="Grand livre détaillé" />
-      </div>
-      <div className="mt-5 grid grid-cols-1 items-start gap-5 lg:grid-cols-2">
-        <Resultat />
-        <DernieresPieces />
-      </div>
-      <ATerminer />
-    </>
-  );
-}
-
-function Tuile({ to, icon: Icon, titre, texte }: { to: string; icon: LucideIcon; titre: string; texte: string }) {
-  return (
-    <Link
-      to={to}
-      className="flex min-h-[104px] items-center gap-[18px] rounded-[18px] border border-line bg-surface px-5 py-4 transition-colors hover:border-brand-400"
-    >
-      <span className="tile-icon grid size-14 shrink-0 place-items-center rounded-[17px]">
-        <Icon className="size-[26px]" strokeWidth={1.8} />
-      </span>
-      <span>
-        <strong className="block font-title text-lg font-medium leading-snug">{titre}</strong>
-        <span className="text-[15px] text-muted">{texte}</span>
-      </span>
-    </Link>
-  );
-}
-
-/** Result, and the four balances people look at first. */
-function Resultat() {
-  const { soldes, ecritures, status } = useCompta();
-  const vide = status !== 'ready' || ecritures.length === 0;
-  const s = (...prefixes: string[]) => soldeDesComptes(soldes, prefixes);
-  const produits = -s('7');
-  const charges = s('6');
-  const tva = -s('4365', '4366', '4367', '4368');
-  const max = Math.max(produits, charges, 1);
-  const montant = (v: number) => (vide ? '—' : formatMontant(v));
+  const steps = [
+    {
+      title: 'Complétez la fiche de la société',
+      text: 'Matricule fiscal, activité et adresse : ils apparaîtront sur vos documents.',
+      to: '/app/parametres',
+      cta: 'Compléter',
+      done: !!company.matriculeFiscal && !!company.adresse,
+      ready: true,
+    },
+    {
+      title: 'Vérifiez votre plan comptable',
+      text: loading
+        ? 'Comptes SCE prêts à l’emploi. Ajoutez vos sous-comptes ou importez votre plan.'
+        : `${nodes.length} comptes SCE prêts à l’emploi. Ajoutez vos sous-comptes ou importez votre plan.`,
+      to: '/app/comptabilite/plan-comptable',
+      cta: 'Ouvrir le plan',
+      done: personnalises > 0,
+      ready: true,
+    },
+    {
+      title: 'Invitez votre équipe',
+      text: 'Votre comptable ou vos collaborateurs travaillent sur la même société.',
+      to: '/app/parametres?onglet=utilisateurs',
+      cta: 'Inviter',
+      done: company.memberIds.length > 1 || Object.keys(company.invites).length > 0,
+      ready: true,
+    },
+    {
+      title: 'Saisissez votre première écriture',
+      text: 'Tiers, montant HT, taux de TVA : Raqib génère les lignes.',
+      to: '/app/saisie',
+      cta: 'Saisir',
+      done: hasEntries,
+      ready: true,
+    },
+  ];
 
   return (
-    <section className="panel-deep rounded-[18px] px-6 pb-3.5 pt-5 text-white">
-      <h2 className="text-[19px] font-medium">Résultat provisoire</h2>
-      <p className="mt-1 truncate font-title text-[34px] font-medium leading-tight tracking-tight text-accent-500 sm:text-[42px]">
-        <span className="num">{montant(produits - charges)}</span> <span className="text-lg tracking-normal">TND</span>
-      </p>
-      <p className="text-sm text-white/75">{vide ? 'Il s’affichera dès la première pièce.' : 'Brouillards compris.'}</p>
+    <div className="space-y-6">
+      <section className="relative overflow-hidden rounded-3xl bg-brand-950 px-6 py-8 text-white md:px-10">
+        <div
+          aria-hidden
+          className="absolute -right-24 -top-24 size-80 rounded-full bg-brand-600/40 blur-3xl"
+        />
+        <div aria-hidden className="absolute -bottom-32 right-40 size-72 rounded-full bg-accent-500/25 blur-3xl" />
+        <div className="relative flex flex-wrap items-end justify-between gap-6">
+          <div>
+            <p className="text-xs font-bold uppercase tracking-[0.18em] text-accent-400">Bienvenue</p>
+            <h1 className="mt-2 text-3xl font-extrabold tracking-tight">{company.raisonSociale}</h1>
+            <p className="mt-1 text-sm text-white/70">
+              Exercice {exercice.annee} · du {formatDate(exercice.debut)} au {formatDate(exercice.fin)}
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Link to="/app/comptabilite/plan-comptable" className="btn btn-lg bg-white text-brand-900 hover:bg-brand-50">
+              <ListTree className="size-4" /> Plan comptable
+            </Link>
+            <Link to="/app/saisie" className="btn btn-lg border border-white/25 text-white hover:bg-white/10">
+              Nouvelle écriture
+            </Link>
+          </div>
+        </div>
+      </section>
 
-      <div className="mt-4 space-y-3">
-        {(
-          [
-            ['Produits', produits, 'bg-accent-500'],
-            ['Charges', charges, 'bg-white/60'],
-          ] as const
-        ).map(([label, value, color]) => (
-          <div key={label}>
-            <div className="flex justify-between gap-3">
-              <span>{label}</span>
-              <span className="num font-semibold">{montant(value)}</span>
+      <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        {KPIS.map((k, i) => (
+          <div key={k.label} className="card p-5">
+            <div className="flex items-center justify-between">
+              <p className="text-sm font-medium text-muted">{k.label}</p>
+              <k.icon className="size-4 text-faint" />
             </div>
-            <div className="mt-1.5 h-2.5 overflow-hidden rounded-full bg-white/15">
-              <div className={clsx('h-full rounded-full', color)} style={{ width: `${vide ? 0 : Math.max(0, (value / max) * 100)}%` }} />
-            </div>
+            <p className={clsx('num mt-3 text-2xl font-extrabold', hasEntries ? (values[i] < 0 ? 'text-danger-600' : 'text-ink') : 'text-faint')}>
+              {hasEntries ? formatMontant(values[i]) : '—'} <span className="text-sm font-semibold">TND</span>
+            </p>
+            <p className="mt-1 text-xs text-faint">
+              {k.hint} · {hasEntries ? 'brouillards compris' : 'dès la première écriture'}
+            </p>
           </div>
         ))}
-      </div>
+      </section>
 
-      <dl className="mt-3 divide-y divide-white/20 text-[17px]">
-        {(
-          [
-            ['Banque et caisse', s('53', '54')],
-            ['À recevoir des clients', s('41')],
-            ['À payer aux fournisseurs', -s('40')],
-            tva < 0 ? ['Crédit de TVA', -tva] : ['TVA à payer', tva],
-          ] as [string, number][]
-        ).map(([label, value]) => (
-          <div key={label} className="flex min-h-11 items-center justify-between gap-3">
-            <dt>{label}</dt>
-            <dd className="num font-semibold">{montant(value)}</dd>
-          </div>
-        ))}
-      </dl>
-    </section>
-  );
-}
-
-function DernieresPieces() {
-  const { ecritures, status, retry } = useCompta();
-  const pret = status === 'ready';
-  const last = (pret ? [...ecritures] : []).sort((a, b) => b.date.localeCompare(a.date) || (b.creeLe ?? '').localeCompare(a.creeLe ?? '')).slice(0, 6);
-  return (
-    <section className="rounded-[18px] border border-line bg-surface px-[22px] pb-3 pt-5">
-      <div className="mb-1 flex items-center justify-between gap-3">
-        <h2 className="text-[19px] font-medium">Dernières pièces</h2>
-        {last.length > 0 && (
-          <Link to="/app/saisie/ecritures" className="font-semibold text-brand-600 underline underline-offset-2 hover:text-brand-700">
-            Tout voir
-          </Link>
-        )}
-      </div>
-      {!pret ? (
-        <div className="py-8 text-center">
-          <p className="text-muted">{status === 'error' ? 'Les pièces n’ont pas pu être chargées.' : 'Chargement…'}</p>
-          {status === 'error' && (
-            <button type="button" className="btn btn-secondary mt-4" onClick={retry}>
-              Réessayer
-            </button>
-          )}
-        </div>
-      ) : last.length === 0 ? (
-        <div className="py-8 text-center">
-          <p className="text-muted">Aucune pièce pour cet exercice.</p>
-          <Link to="/app/saisie" className="btn btn-accent mt-4">
-            Saisir la première pièce
-          </Link>
-        </div>
-      ) : (
-        <ul className="divide-y divide-line">
-          {last.map((e) => (
-            <li key={e.id}>
-              <Link
-                to={`/app/saisie?journal=${encodeURIComponent(e.journal)}&mois=${moisDe(e.date)}&id=${e.id}`}
-                className="group flex min-h-[57px] items-center gap-4"
-              >
-                <span className="num w-11 shrink-0 text-muted">{formatDate(e.date).slice(0, 5)}</span>
-                <span className="min-w-0 flex-1 leading-tight">
-                  <span className="block truncate group-hover:text-brand-600">{e.libelle || 'Sans libellé'}</span>
-                  <span className="text-sm text-muted">{e.numero || `${e.journal}, brouillard`}</span>
+      <section className="grid gap-6 lg:grid-cols-[1.6fr_1fr]">
+        <div className="card p-6">
+          <h2 className="text-lg font-bold">Pour bien démarrer</h2>
+          <p className="mt-1 text-sm text-muted">Quatre étapes pour tenir la comptabilité de la société dans Raqib.</p>
+          <ol className="mt-5 space-y-3">
+            {steps.map((s, i) => (
+              <li key={s.title} className="flex items-start gap-4 rounded-xl border border-line p-4">
+                <span
+                  className={clsx(
+                    'grid size-8 shrink-0 place-items-center rounded-full text-sm font-bold',
+                    s.done ? 'bg-success-600 text-white' : 'bg-paper text-ink-soft ring-1 ring-line-strong',
+                  )}
+                >
+                  {s.done ? <Check className="size-4" /> : i + 1}
                 </span>
-                <span className="num font-semibold">{formatMontant(totaux(e.lignes).debit)}</span>
-              </Link>
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
-  );
-}
+                <div className="min-w-0 flex-1">
+                  <p className="font-semibold">{s.title}</p>
+                  <p className="mt-0.5 text-sm text-muted">{s.text}</p>
+                </div>
+                {s.ready ? (
+                  <Link to={s.to} className="btn btn-secondary shrink-0">
+                    {s.cta} <ArrowRight className="size-4" />
+                  </Link>
+                ) : (
+                  <span className="shrink-0 self-center text-xs font-semibold uppercase tracking-wide text-faint">{s.cta}</span>
+                )}
+              </li>
+            ))}
+          </ol>
+        </div>
 
-/** The next unfinished first step, one at a time. */
-function ATerminer() {
-  const { status } = useCompta();
-  const etape = useEtapes().find((e) => !e.fait);
-  if (!etape || status !== 'ready') return null;
-  const carte = (
-    <div className="rounded-2xl bg-accent-50 p-4">
-      <p className="font-title font-medium text-brand-800">À terminer</p>
-      <p className="mt-1.5 font-semibold">{etape.titre}</p>
-      <p className="mt-0.5 text-[15px] text-ink-soft">{etape.texte}</p>
-      <Link to={etape.to} className="mt-2 inline-flex min-h-9 items-center font-semibold text-brand-600 underline underline-offset-2">
-        {etape.cta}
-      </Link>
+        <div className="space-y-6">
+          <div className="card p-6">
+            <div className="flex items-center justify-between">
+              <h2 className="text-lg font-bold">Plan comptable</h2>
+              <Link to="/app/comptabilite/plan-comptable" className="text-sm font-semibold text-brand-600 hover:text-brand-700">
+                Ouvrir
+              </Link>
+            </div>
+            <dl className="mt-4 grid grid-cols-3 gap-3 text-center">
+              {[
+                ['Comptes', nodes.length],
+                ['Mouvement', imputables],
+                ['Personnalisés', personnalises],
+              ].map(([label, value]) => (
+                <div key={label} className="rounded-xl bg-paper px-2 py-3">
+                  <dd className="num text-xl font-extrabold">{loading ? '…' : value}</dd>
+                  <dt className="mt-0.5 text-xs text-muted">{label}</dt>
+                </div>
+              ))}
+            </dl>
+          </div>
+
+          <div className="card p-6">
+            <h2 className="text-lg font-bold">Prochainement</h2>
+            <ul className="mt-4 space-y-3 text-sm">
+              {[
+                { icon: ReceiptText, text: 'Factures avec TVA, timbre et El Fatoora' },
+                { icon: Landmark, text: 'Import des relevés et rapprochement automatique' },
+                { icon: CalendarCheck, text: 'Déclaration mensuelle des impôts' },
+              ].map((x) => (
+                <li key={x.text} className="flex items-center gap-3 text-ink-soft">
+                  <span className="grid size-8 place-items-center rounded-lg bg-accent-50 text-accent-600">
+                    <x.icon className="size-4" />
+                  </span>
+                  {x.text}
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+      </section>
     </div>
-  );
-  // Under the buttons on a wide screen, at the end of the page on a small one.
-  return (
-    <>
-      <PageAside>
-        <div className="hidden xl:block">{carte}</div>
-      </PageAside>
-      <div className="mt-5 xl:hidden">{carte}</div>
-    </>
   );
 }

@@ -11,13 +11,13 @@ export function chunk<T>(list: T[], size = BATCH_MAX): T[][] {
 }
 
 /** Documents of `companies/{id}/data` that do not depend on the date. */
-export const FIXED_DATA_DOCS = ['plan', 'journaux', 'tiers', 'notes', 'compteurs'] as const;
+export const FIXED_DATA_DOCS = ['plan', 'journaux', 'tiers', 'notes', 'compteurs', 'numeros', 'imports'] as const;
 
 /**
  * Every data document a company may hold, without reading the collection
  * (a super admin who is not a member deletes it without reading its data): the fixed
  * documents, the months recorded in the company's stats (`mois`), and one
- * `ecritures-YYYY-MM` per month from the year before the first exercice to the
+ * `precedente-YYYY` per year and one `ecritures-YYYY-MM` per month from the year before the first exercice to the
  * year after the last one (companies created before the months were recorded).
  */
 export function dataDocNames(
@@ -30,6 +30,7 @@ export function dataDocNames(
   const to = (years.length ? Math.max(...years) : thisYear) + 1;
   const names: string[] = [...FIXED_DATA_DOCS];
   for (let y = from; y <= to; y++) {
+    names.push(`precedente-${y}`);
     for (let m = 1; m <= 12; m++) names.push(`ecritures-${y}-${String(m).padStart(2, '0')}`);
   }
   for (const m of mois) if (/^\d{4}-\d{2}$/.test(m)) names.push(`ecritures-${m}`);
