@@ -114,6 +114,7 @@ export function ConfirmDialog({
   title,
   message,
   confirmLabel,
+  cancelLabel = 'Annuler',
   danger = false,
 }: {
   open: boolean;
@@ -122,6 +123,7 @@ export function ConfirmDialog({
   title: string;
   message: ReactNode;
   confirmLabel: string;
+  cancelLabel?: string;
   danger?: boolean;
 }) {
   return (
@@ -133,7 +135,7 @@ export function ConfirmDialog({
       footer={
         <>
           <button className="btn btn-secondary" onClick={onClose}>
-            Annuler
+            {cancelLabel}
           </button>
           <button
             className={clsx('btn', danger ? 'btn-danger' : 'btn-primary')}

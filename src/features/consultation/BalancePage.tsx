@@ -95,17 +95,37 @@ function BalanceView() {
     <tr
       key={`${kind}-${l.compte}`}
       className={clsx(
-        kind === 'compte' && 'group cursor-pointer transition-colors hover:bg-brand-50/50',
+        kind === 'compte' && 'cursor-pointer transition-colors hover:bg-brand-50/50',
         kind === 'classe' && 'bg-paper font-semibold',
         kind === 'total' && 'font-bold',
       )}
       onClick={kind === 'compte' ? () => openGrandLivre(l.compte) : undefined}
       title={kind === 'compte' ? 'Voir le grand livre' : undefined}
     >
-      <td className={clsx('border-b border-line/60 px-3 py-2', kind === 'compte' ? 'font-mono text-[13px] font-semibold' : 'text-[12.5px] uppercase tracking-wide text-muted')}>
+      <td className={clsx('border-b border-line/60 px-3 py-2', kind === 'compte' ? 'font-mono text-[13px] font-semibold' : 'whitespace-nowrap text-[12.5px] uppercase tracking-wide text-muted')}>
         {kind === 'compte' ? l.compte : kind === 'classe' ? `Total classe ${l.compte}` : filtree ? 'Total affiché' : 'Total général'}
       </td>
-      <td className="max-w-[22rem] truncate border-b border-line/60 px-3 py-2">{kind === 'total' ? '' : l.libelle}</td>
+      <td className={clsx('max-w-[20rem] border-b border-line/60 px-3', kind === 'compte' && detail ? 'py-0.5' : 'truncate py-2')}>
+        {kind === 'compte' && detail ? (
+          <span className="flex items-center gap-1">
+            <span className="min-w-0 flex-1 truncate">{l.libelle}</span>
+            <button
+              type="button"
+              className="-mr-2 grid size-8 shrink-0 place-items-center rounded-lg text-muted hover:bg-brand-100 hover:text-brand-800 print:hidden"
+              title="Réimputer des lignes de ce compte"
+              aria-label={`Réimputer des lignes du compte ${l.compte}`}
+              onClick={(e) => {
+                e.stopPropagation();
+                setReimputer(l.compte);
+              }}
+            >
+              <ArrowRightLeft className="size-4" />
+            </button>
+          </span>
+        ) : (
+          kind !== 'total' && l.libelle
+        )}
+      </td>
       {sixColonnes && (
         <>
           <Montant value={l.ouvDebit} className="border-b border-line/60" strong={kind !== 'compte'} />
@@ -116,24 +136,6 @@ function BalanceView() {
       <Montant value={l.credit} className="border-b border-line/60" strong={kind !== 'compte'} />
       <Montant value={l.soldeDebit} className="border-b border-line/60 text-brand-800" strong />
       <Montant value={l.soldeCredit} className="border-b border-line/60 text-accent-700" strong />
-      {detail && (
-        <td className="w-10 border-b border-line/60 px-1 py-1 print:hidden">
-          {kind === 'compte' && (
-            <button
-              type="button"
-              className="grid size-8 place-items-center rounded-lg text-muted hover:bg-brand-100 hover:text-brand-800"
-              title="Réimputer des lignes de ce compte"
-              aria-label={`Réimputer des lignes du compte ${l.compte}`}
-              onClick={(e) => {
-                e.stopPropagation();
-                setReimputer(l.compte);
-              }}
-            >
-              <ArrowRightLeft className="size-4" />
-            </button>
-          )}
-        </td>
-      )}
     </tr>
   );
 
@@ -295,11 +297,6 @@ function BalanceView() {
                   <th colSpan={2} className={clsx(TH, 'border-l text-center')}>
                     Soldes
                   </th>
-                  {detail && (
-                    <th rowSpan={2} className={clsx(TH, 'w-10 print:hidden')}>
-                      <span className="sr-only">Réimputer</span>
-                    </th>
-                  )}
                 </tr>
                 <tr>
                   {(sixColonnes ? ['Débit', 'Crédit', 'Débit', 'Crédit'] : ['Débit', 'Crédit']).map((h, i) => (

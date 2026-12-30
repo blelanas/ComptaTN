@@ -64,9 +64,9 @@ déduit des autres fournisseurs.
 | Dotations aux amortissements et aux provisions | 68 (sauf 686), moins 78 (sauf 786) |
 | Autres charges d’exploitation | 61, 62, 63, 66, moins 79 |
 | Charges financières nettes | 65, 686, moins 755 |
-| Produits des placements | 75 (sauf 755), 731, 786 |
-| Autres gains ordinaires | 77 |
-| Autres pertes ordinaires | 67 |
+| Produits des placements | 75 (sauf 755), 731, 786 : placements, participations, cessions de valeurs mobilières (756), autres produits financiers (758), reprises financières |
+| Autres gains ordinaires | 77, éléments extraordinaires compris |
+| Autres pertes ordinaires | 67, éléments extraordinaires compris |
 | Impôt sur les bénéfices | 69 |
 
 ## Questions pour l’expert-comptable
@@ -94,3 +94,14 @@ déduit des autres fournisseurs.
 - Les lignes « Moins : … » et « Net » n’apparaissent que s’il y a un amortissement ou
   une provision.
 - Pas encore fait : état des flux de trésorerie, notes, choix des lignes par société.
+5. **Éléments extraordinaires** : les comptes 67 et 77 mélangent l’ordinaire et
+   l’extraordinaire. Raqib les montre tous dans les gains et pertes ordinaires. Faut-il
+   une ligne à part ?
+6. **Comptes 756 et 758** : dans les produits des placements. Est-ce correct ?
+7. **Résultat repris de l’année précédente** : bénéfice au compte 12110000, perte au
+   compte 12180000. Est-ce correct ?
+
+## Colonne de comparaison
+
+Raqib prend, dans cet ordre : la balance de clôture importée, les écritures de l’exercice
+précédent, puis la balance d’ouverture (bilan seulement).

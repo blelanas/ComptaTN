@@ -118,12 +118,13 @@ export function HistoriqueImports() {
         message={
           cible && (
             <>
-              {pluriel(cible.nombre, 'pièce')} de « {cible.fichier} » {cible.nombre > 1 ? 'seront supprimées' : 'sera supprimée'}, même si vous les avez modifiées depuis. Les comptes et les fiches créés pendant
+              {pluriel(cible.nombre, 'pièce')} de « {cible.fichier} » {cible.nombre > 1 ? 'seront supprimées' : 'sera supprimée'}, même modifiée{cible.nombre > 1 ? 's' : ''} depuis. Les comptes et les fiches créés pendant
               l’import restent.
             </>
           )
         }
         confirmLabel="Annuler l’import"
+        cancelLabel="Garder l’import"
         danger
       />
     </section>
