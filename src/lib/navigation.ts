@@ -198,9 +198,8 @@ const PAGES = {
     label: 'États financiers',
     path: '/app/etats-financiers',
     icon: ChartPie,
-    status: 'soon',
-    description: 'Bilan, état de résultat, flux de trésorerie.',
-    upcoming: ['Bilan et état de résultat (modèle SCE)', 'État des flux de trésorerie', 'Notes aux états financiers'],
+    status: 'ready',
+    description: 'Bilan et état de résultat, modèles SCE.',
   },
   fiscalite: {
     label: 'Déclaration mensuelle',
@@ -271,7 +270,7 @@ export const MENUS: { label: string; items: MenuEntry[] }[] = [
   },
   {
     label: 'Éditions',
-    items: [page(PAGES.balance), page(PAGES.grandLivre), page(PAGES.centralisateur), page(PAGES.etats), page(PAGES.fiscalite)],
+    items: [page(PAGES.balance), page(PAGES.grandLivre), page(PAGES.centralisateur), page(PAGES.etats, 'Bilan'), { label: 'État de résultat', to: `${PAGES.etats.path}?etat=resultat` }, page(PAGES.fiscalite)],
   },
   {
     label: 'Outils',
