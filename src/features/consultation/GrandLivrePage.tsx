@@ -51,7 +51,7 @@ function dansIntervalle(compte: string, de: string, a: string): boolean {
 
 function GrandLivreView() {
   const { ecritures, journaux } = useCompta();
-  const { company, lectureSeule } = useCompany();
+  const { company } = useCompany();
   const { periode, params, set, exercice } = usePeriode();
   const journauxAN = useJournauxAN();
   const libelle = useLibelles();
@@ -130,7 +130,7 @@ function GrandLivreView() {
               <BookOpen className="size-7" />
             </span>
             <p className="font-semibold">Aucun mouvement pour ces comptes sur la période.</p>
-            {ecritures.length === 0 && !lectureSeule && (
+            {ecritures.length === 0 && (
               <Link to="/app/saisie" className="btn btn-primary mt-1">
                 Saisir une écriture
               </Link>

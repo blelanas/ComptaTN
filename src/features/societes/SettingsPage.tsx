@@ -77,7 +77,7 @@ export default function SettingsPage() {
 // ───────────────────────────── Société ─────────────────────────────
 
 function CompanyTab() {
-  const { company, updateCompany, lectureSeule } = useCompany();
+  const { company, updateCompany } = useCompany();
   const toast = useToast();
   const initial: CompanyInfo = {
     raisonSociale: company.raisonSociale,
@@ -111,9 +111,7 @@ function CompanyTab() {
 
   return (
     <form onSubmit={onSubmit} noValidate className="card max-w-3xl p-6">
-      <fieldset disabled={lectureSeule}>
-        <CompanyFields value={info} onChange={setInfo} errors={errors} />
-      </fieldset>
+      <CompanyFields value={info} onChange={setInfo} errors={errors} />
       <div className="mt-6 flex items-center justify-between gap-3 border-t border-line pt-5">
         <p className="text-xs text-muted">Devise : dinar tunisien (TND, 3 décimales).</p>
         <div className="flex gap-2">
@@ -122,11 +120,9 @@ function CompanyTab() {
               Annuler
             </button>
           )}
-          {!lectureSeule && (
-            <button type="submit" className="btn btn-primary" disabled={!dirty || busy}>
-              {busy && <Spinner />} Enregistrer
-            </button>
-          )}
+          <button type="submit" className="btn btn-primary" disabled={!dirty || busy}>
+            {busy && <Spinner />} Enregistrer
+          </button>
         </div>
       </div>
     </form>
@@ -145,7 +141,7 @@ function DangerZone() {
   return (
     <section className="card mt-6 max-w-3xl border-danger-600/30 p-6">
       <h2 className="font-bold text-danger-600">Zone dangereuse</h2>
-      <p className="mt-1 text-sm text-muted">Réservé au propriétaire. Ces actions sont définitives.</p>
+      <p className="mt-1 text-sm text-muted">Réservé au propriétaire et à l’administrateur de la plateforme. Ces actions sont définitives.</p>
       <div className="mt-4 divide-y divide-line rounded-xl border border-line">
         <div className="flex flex-wrap items-center justify-between gap-3 p-4">
           <div className="max-w-md">
@@ -213,7 +209,7 @@ function DangerZone() {
 type ExerciceDialog = { mode: 'add'; draft: Exercice } | { mode: 'edit'; original: Exercice; draft: Exercice } | null;
 
 function ExercicesTab() {
-  const { company, exercice: selected, updateCompany, setExercice, lectureSeule } = useCompany();
+  const { company, exercice: selected, updateCompany, setExercice } = useCompany();
   const toast = useToast();
   const [dialog, setDialog] = useState<ExerciceDialog>(null);
   const [busy, setBusy] = useState(false);
@@ -275,7 +271,7 @@ function ExercicesTab() {
                   {ex.statut === 'ouvert' ? <Badge tone="success">Ouvert</Badge> : <Badge>Clôturé</Badge>}
                 </td>
                 <td className="px-2 py-3 text-right sm:px-5">
-                  {ex.statut === 'ouvert' && !lectureSeule && (
+                  {ex.statut === 'ouvert' && (
                     <button
                       className="btn btn-ghost h-8 px-2 text-[13px]"
                       aria-label={`Modifier les dates de l’exercice ${ex.annee}`}
@@ -292,11 +288,9 @@ function ExercicesTab() {
       </div>
       <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
         <p className="text-xs text-muted">La clôture d’un exercice se fera depuis le grand livre (bientôt).</p>
-        {!lectureSeule && (
-          <button className="btn btn-primary" onClick={() => setDialog({ mode: 'add', draft: next })}>
-            <CalendarPlus className="size-4" /> Ouvrir l’exercice {next.annee}
-          </button>
-        )}
+        <button className="btn btn-primary" onClick={() => setDialog({ mode: 'add', draft: next })}>
+          <CalendarPlus className="size-4" /> Ouvrir l’exercice {next.annee}
+        </button>
       </div>
 
       <Modal

@@ -1,5 +1,5 @@
 import clsx from 'clsx';
-import { ArrowLeft, Building2, ExternalLink, Eye, FileText, FolderOpen, KeyRound, Search, ShieldCheck, Trash2, Users } from 'lucide-react';
+import { ArrowLeft, Building2, ExternalLink, FileText, FolderOpen, KeyRound, Search, ShieldCheck, Trash2, Users } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { FullPageLoader, Spinner } from '@/components/FullPageLoader';
@@ -18,8 +18,8 @@ type Access = 'checking' | 'denied' | 'granted';
 
 /**
  * Platform administration: every company with a summary (members, number of
- * entries, last activity). The admin can open any company; when they are not a
- * member of it, the security rules let them read the data, never change it.
+ * entries, last activity). The admin can open any company and work in it
+ * with the rights of its owner.
  */
 export default function AdminPage() {
   const { repo } = useCurrentUser();
@@ -131,7 +131,7 @@ function AdminConsole() {
         <div className="mb-6">
           <h1 className="text-2xl font-extrabold tracking-tight">Sociétés de la plateforme</h1>
           <p className="mt-1 flex items-center gap-1.5 text-sm text-muted">
-            <Eye className="size-3.5 shrink-0" /> Ouvrez une société pour consulter ses données. Celles dont vous n’êtes pas membre s’ouvrent en lecture seule.
+            <ShieldCheck className="size-3.5 shrink-0" /> Vous avez un accès complet à toutes les sociétés : ouvrez-en une pour la consulter ou la modifier.
           </p>
         </div>
 

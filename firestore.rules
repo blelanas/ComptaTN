@@ -31,8 +31,8 @@ service cloud.firestore {
     }
 
     // Platform administrators: config/superAdmins { uids: [...] }, created by hand
-    // in the Firebase console (no e-mail in this public file). They can open every
-    // company to read it, and delete one, but never change its accounting data.
+    // in the Firebase console (no e-mail in this public file). They have the
+    // rights of the owner in every company, but cannot replace its owner.
     function isSuperAdmin() {
       return signedIn()
         && exists(/databases/$(database)/documents/config/superAdmins)
@@ -76,6 +76,12 @@ service cloud.firestore {
           && request.auth.uid in request.resource.data.memberIds
           && request.resource.data.members[request.auth.uid].role == 'proprietaire')
 
+        // The super admin manages every company; its owner stays owner and member.
+        || (isSuperAdmin()
+          && request.resource.data.ownerId == resource.data.ownerId
+          && resource.data.ownerId in request.resource.data.memberIds
+          && request.resource.data.members[resource.data.ownerId].role == 'proprietaire')
+
         // An invited person (confirmed e-mail) adds exactly themselves, as a member.
         || (invitedHere(companyId)
           && changed().hasOnly(['memberIds', 'members', 'invites'])
@@ -92,12 +98,9 @@ service cloud.firestore {
 
       allow delete: if signedIn() && (resource.data.ownerId == request.auth.uid || isSuperAdmin());
 
-      // Company data (chart of accounts, entries…): members work on it. The super
-      // admin may read it, and delete it (to remove a company), but not change it.
+      // Company data (chart of accounts, entries…): members and the super admin.
       match /data/{docId} {
-        allow read: if isMember(companyId) || isSuperAdmin();
-        allow write: if isMember(companyId);
-        allow delete: if isSuperAdmin();
+        allow read, write: if isMember(companyId) || isSuperAdmin();
       }
     }
 
@@ -106,7 +109,7 @@ service cloud.firestore {
       allow read: if signedIn() && resource.data.email == myEmail();
 
       allow create: if signedIn()
-        && isOwner(request.resource.data.companyId)
+        && (isOwner(request.resource.data.companyId) || isSuperAdmin())
         && request.resource.data.email == request.resource.data.email.lower()
         && invitationId == request.resource.data.companyId + '__' + request.resource.data.email
         && request.resource.data.invitedBy == request.auth.uid;

@@ -1,14 +1,13 @@
 import clsx from 'clsx';
-import { Eye, X } from 'lucide-react';
+import { ShieldCheck, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Outlet, useBlocker, useLocation, useNavigate } from 'react-router-dom';
-import { ConfirmDialog, useToast } from '@/components/ui';
+import { ConfirmDialog } from '@/components/ui';
 import { VerifyEmailHint } from '@/features/societes/InvitationCard';
 import { CommandPalette } from '@/layout/CommandPalette';
 import { useCompany } from '@/lib/company';
 import { pageOf, type Commande } from '@/lib/navigation';
 import { useCurrentUser, useSession } from '@/lib/session';
-import { LectureSeuleError } from '@/lib/visite';
 import { annulerDemande, demanderAction, estModifie, runPageAction, useActionsVisibles, type ActionId } from './actions';
 import { ActionsPanel, BOUTONS, type BoutonId, type EtatBouton } from './ActionsPanel';
 import { Calculatrice, ChoixImport, PremiersPas, RaccourcisClavier } from './Dialogues';
@@ -20,13 +19,13 @@ import { ShellContext } from './shell';
 
 /** The super admin is in a company that is not theirs: always visible, with the way out. */
 function VisiteBanner() {
-  const { company, lectureSeule } = useCompany();
-  if (!lectureSeule) return null;
+  const { company, enVisite } = useCompany();
+  if (!enVisite) return null;
   return (
     <div role="status" className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl bg-accent-50 px-4 py-2 text-sm text-accent-700">
-      <Eye className="size-4 shrink-0" />
+      <ShieldCheck className="size-4 shrink-0" />
       <p className="min-w-0 flex-1 basis-60">
-        Vous consultez <strong>{company.raisonSociale}</strong> en tant qu’administrateur, en lecture seule.
+        Vous travaillez dans <strong>{company.raisonSociale}</strong> en tant qu’administrateur : vos modifications sont réelles.
       </p>
       <Link to="/admin" className="font-semibold underline underline-offset-2">
         Quitter la société
@@ -121,16 +120,12 @@ const DEFAUTS: Record<ActionId, string> = {
   exporter: 'Rien à exporter sur cette page',
 };
 
-/** What changes the company's data: off while a super admin is only reading it. */
-const MODIFIENT: ReadonlySet<BoutonId> = new Set<BoutonId>(['ajouter', 'supprimer', 'importer']);
-
 /** The frame: menu bar + shortcuts (reversed L), open pages, and the same action buttons everywhere. */
 export default function AppShell() {
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const { signOut } = useSession();
-  const { company, exercice, lectureSeule } = useCompany();
-  const toast = useToast();
+  const { company, exercice } = useCompany();
   const visibles = useActionsVisibles();
   const notes = useNotes();
   const { onglets, fermer } = useOnglets();
@@ -162,13 +157,11 @@ export default function AppShell() {
       if (commande === 'societes') setSocietes(true);
       else if (commande === 'nouvelle-societe') proteger(() => setCreating(true));
       else if (commande === 'rechercher') setDialogue('recherche');
-      else if (commande === 'importer') {
-        if (lectureSeule) toast(new LectureSeuleError().message, 'danger');
-        else setDialogue('import');
-      } else if (commande === 'quitter') proteger(() => void signOut().then(() => navigate('/')));
+      else if (commande === 'importer') setDialogue('import');
+      else if (commande === 'quitter') proteger(() => void signOut().then(() => navigate('/')));
       else setDialogue(commande);
     },
-    [navigate, proteger, signOut, lectureSeule, toast],
+    [navigate, proteger, signOut],
   );
   const shell = useMemo(() => ({ executer, proteger, aside }), [executer, proteger, aside]);
 
@@ -193,7 +186,6 @@ export default function AppShell() {
     BOUTONS.map(({ id }): [BoutonId, EtatBouton] => {
       if (id === 'fermer') return [id, { actif: pathname !== ACCUEIL, titre: 'Fermer cette page' }];
       if (id === 'notes') return [id, { actif: true, titre: 'Notes de cette page', point: Boolean(notes.notes[cleNote(pathname)]) }];
-      if (lectureSeule && MODIFIENT.has(id)) return [id, { actif: false, titre: 'Consultation en lecture seule' }];
       const own = visibles[id];
       const defaut = id !== 'supprimer' && id !== 'exporter';
       return [id, { actif: own === undefined ? defaut : own !== false && !own.inactif, titre: (own && own.titre) || DEFAUTS[id] }];

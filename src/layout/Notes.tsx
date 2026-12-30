@@ -11,7 +11,8 @@ export const cleNote = (path: string) => path.replace(/\/+$/, '').replace(/^\/ap
 
 /** Notes of the current company, by page. */
 export function useNotes() {
-  const { company, dataVersion, repo } = useCompany();
+  const { repo } = useCurrentUser();
+  const { company, dataVersion } = useCompany();
   const [state, setState] = useState<{ id: string; notes: Record<string, Note>; error: string | null } | null>(null);
 
   const demande = useRef(0);
@@ -65,7 +66,6 @@ export function NotesDrawer({
   notes: ReturnType<typeof useNotes>;
 }) {
   const { user } = useCurrentUser();
-  const { lectureSeule } = useCompany();
   const toast = useToast();
   const [texte, setTexte] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -103,11 +103,9 @@ export function NotesDrawer({
           <button className="btn btn-secondary" onClick={onClose}>
             {modifiee ? 'Ne pas enregistrer' : 'Fermer'}
           </button>
-          {!lectureSeule && (
-            <button className="btn btn-primary" disabled={!modifiee || busy || Boolean(notes.erreur)} onClick={() => void save()}>
-              {busy ? 'Enregistrement…' : 'Enregistrer'}
-            </button>
-          )}
+          <button className="btn btn-primary" disabled={!modifiee || busy || Boolean(notes.erreur)} onClick={() => void save()}>
+            {busy ? 'Enregistrement…' : 'Enregistrer'}
+          </button>
         </>
       }
     >
@@ -121,21 +119,21 @@ export function NotesDrawer({
       ) : (
         <>
           <label className="label" htmlFor="note-texte">
-            {lectureSeule ? 'Note de l’équipe' : 'Votre note'}
+            Votre note
           </label>
           <textarea
             id="note-texte"
             autoFocus
             className="input h-64 resize-y py-2.5 leading-relaxed"
             maxLength={5000}
-            disabled={!notes.pret || lectureSeule}
-            placeholder={lectureSeule ? 'Aucune note sur cette page.' : 'Exemple : facture d’électricité de novembre à demander au client.'}
+            disabled={!notes.pret}
+            placeholder="Exemple : facture d’électricité de novembre à demander au client."
             value={valeur}
             onChange={(e) => setTexte(e.target.value)}
           />
           {note && (
             <p className="mt-2 text-[13px] text-muted">
-              Écrite par {note.par} le {formatDate(note.le.slice(0, 10))}.{!lectureSeule && ' Effacez le texte puis enregistrez pour la supprimer.'}
+              Écrite par {note.par} le {formatDate(note.le.slice(0, 10))}. Effacez le texte puis enregistrez pour la supprimer.
             </p>
           )}
         </>

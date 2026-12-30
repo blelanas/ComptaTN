@@ -58,7 +58,7 @@ export type JournalModalState = { mode: 'create' } | { mode: 'edit'; journal: Jo
 
 function JournauxView() {
   const { journaux, ecritures, saveJournal, removeJournal } = useCompta();
-  const { exercice, company, lectureSeule } = useCompany();
+  const { exercice, company } = useCompany();
   const navigate = useNavigate();
   const [choisi, setChoisi] = useState<string | null>(null);
   const label = useAccountLabel();
@@ -180,7 +180,7 @@ function JournauxView() {
               </dl>
 
               <div className="mt-auto flex flex-wrap items-center gap-1.5 pt-4 print:hidden" onClick={(e) => e.stopPropagation()}>
-                {j.actif && !lectureSeule && (
+                {j.actif && (
                   <Link to={`/app/saisie?journal=${j.code}`} className="btn btn-secondary h-8 px-2.5 text-[13px]">
                     <SquarePen className="size-3.5" /> Saisir
                   </Link>
@@ -188,7 +188,7 @@ function JournauxView() {
                 <Link to={`/app/saisie/ecritures?journal=${j.code}`} className="btn btn-ghost h-8 px-2.5 text-[13px]">
                   <BookOpen className="size-3.5" /> Écritures
                 </Link>
-                <span className={clsx('ml-auto gap-1', lectureSeule ? 'hidden' : 'flex')}>
+                <span className="ml-auto flex gap-1">
                   <button
                     className="btn btn-ghost h-8 w-8 px-0"
                     title="Modifier"

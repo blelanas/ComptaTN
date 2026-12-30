@@ -12,6 +12,7 @@ import {
 } from './accounts';
 import { useCompany } from '@/lib/company';
 import { errorMessage } from '@/lib/errors';
+import { useCurrentUser } from '@/lib/session';
 
 /**
  * Chart-of-accounts state for the current company.
@@ -43,7 +44,8 @@ const PlanComptableContext = createContext<PlanComptableContextValue | null>(nul
 const SAVE_DELAY_MS = 600;
 
 export function PlanComptableProvider({ children }: { children: ReactNode }) {
-  const { dataVersion, company, repo, lectureSeule } = useCompany();
+  const { dataVersion, company } = useCompany();
+  const { repo } = useCurrentUser();
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [status, setStatus] = useState<LoadStatus>('loading');
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -125,7 +127,7 @@ export function PlanComptableProvider({ children }: { children: ReactNode }) {
 
   const commit = useCallback(
     (next: (prev: Account[]) => Account[]) => {
-      if (status !== 'ready' || lectureSeule) return;
+      if (status !== 'ready') return;
       const value = sortAccounts(next(current.current));
       current.current = value;
       setAccounts(value);
@@ -134,7 +136,7 @@ export function PlanComptableProvider({ children }: { children: ReactNode }) {
       if (timer.current) clearTimeout(timer.current);
       timer.current = setTimeout(flush, SAVE_DELAY_MS);
     },
-    [company.id, flush, status, lectureSeule],
+    [company.id, flush, status],
   );
 
   const tree = useMemo(() => buildTree(accounts), [accounts]);

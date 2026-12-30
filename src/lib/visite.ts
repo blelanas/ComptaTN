@@ -1,9 +1,7 @@
-import type { Repository } from './repository';
-
 /**
  * A super admin opening a company they are not a member of. The visit belongs to
- * this browser tab (it survives a reload) and is read-only: the security rules
- * refuse any change, and `enLectureSeule` says so before the server does.
+ * this browser tab (it survives a reload) and ends on the admin console. The
+ * security rules decide what may be done: nothing here gives any right.
  */
 const KEY = 'raqib.visite';
 
@@ -26,33 +24,4 @@ export function ecrireVisite(companyId: string | null) {
   } catch {
     // Storage blocked: `memoire` is enough.
   }
-}
-
-export class LectureSeuleError extends Error {
-  constructor() {
-    super('Consultation en lecture seule : seuls les membres de la société peuvent la modifier.');
-  }
-}
-
-/** The same repository, where everything that changes a company is refused. */
-export function enLectureSeule(repo: Repository): Repository {
-  const refuser = async (): Promise<never> => {
-    throw new LectureSeuleError();
-  };
-  return {
-    ...repo,
-    updateCompany: refuser,
-    savePlan: refuser,
-    saveJournaux: refuser,
-    saveTiers: refuser,
-    saveNote: refuser,
-    saveEcriture: refuser,
-    deleteEcriture: refuser,
-    validerEcritures: refuser,
-    resetCompanyData: refuser,
-    deleteCompany: refuser,
-    invite: refuser,
-    cancelInvite: refuser,
-    removeMember: refuser,
-  };
 }

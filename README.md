@@ -100,8 +100,8 @@ Dans la console Firebase :
 5. **Super administrateur** (page `/admin`) : dans **Firestore Database → Données**,
    créer le document `superAdmins` dans la collection `config`, avec un champ `uids`
    de type tableau contenant l’UID de chaque administrateur (visible dans
-   **Authentication → Users**). Il peut ouvrir toutes les sociétés, en lecture seule
-   s’il n’en est pas membre.
+   **Authentication → Users**). Il a les droits du propriétaire dans
+   toutes les sociétés.
 
 En local, sans accès à Firebase, seul le mode local fonctionne. Pour utiliser un vrai
 projet en local, définir `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_PROJECT_ID` et

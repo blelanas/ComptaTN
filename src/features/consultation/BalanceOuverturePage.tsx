@@ -24,6 +24,7 @@ import { useCompany } from '@/lib/company';
 import { csvMontant, download, toCsv } from '@/lib/csv';
 import { errorMessage } from '@/lib/errors';
 import { formatMontant } from '@/lib/money';
+import { useCurrentUser } from '@/lib/session';
 import {
   COMPTE_REPORT_CREDITEUR,
   COMPTE_REPORT_DEBITEUR,
@@ -74,8 +75,9 @@ const LIGNES_VIDES = 6;
 
 function Editeur({ journalCode, cible, autres }: { journalCode: string; cible: Ecriture | undefined; autres: number }) {
   const { journaux, saveEcriture, deleteEcriture } = useCompta();
-  const { company, exercice, repo, lectureSeule } = useCompany();
+  const { company, exercice } = useCompany();
   const plan = usePlanComptable();
+  const { repo } = useCurrentUser();
   const label = useAccountLabel();
   const toast = useToast();
   const fileRef = useRef<HTMLInputElement>(null);
@@ -91,8 +93,7 @@ function Editeur({ journalCode, cible, autres }: { journalCode: string; cible: E
   const [initiales, setInitiales] = useState(() => JSON.stringify(cible?.lignes ?? []));
 
   const precedent = exercicePrecedent(exercice, company.exercices);
-  const validee = cible?.statut === 'validee';
-  const verrouillee = validee || lectureSeule;
+  const verrouillee = cible?.statut === 'validee';
   const remplies = lignes.filter((l) => !isEmptyLigne(l));
   const t = totaux(remplies);
 
@@ -252,14 +253,14 @@ function Editeur({ journalCode, cible, autres }: { journalCode: string; cible: E
 
       {cible && (
         <div className="mb-4 flex flex-wrap items-center gap-2 text-sm">
-          {validee ? (
+          {verrouillee ? (
             <Badge tone="success">
               <Lock className="mr-1 inline size-3" /> Validée · n° {cible.numero}
             </Badge>
           ) : (
             <Badge tone="warning">Brouillard</Badge>
           )}
-          {validee && <span className="text-muted">Une écriture validée ne se modifie plus : corrigez par une écriture d’OD.</span>}
+          {verrouillee && <span className="text-muted">Une écriture validée ne se modifie plus : corrigez par une écriture d’OD.</span>}
           {autres > 0 && (
             <span className="text-muted">
               · {autres} autre{autres > 1 ? 's' : ''} écriture{autres > 1 ? 's' : ''} d’à-nouveaux dans l’exercice (
@@ -272,8 +273,7 @@ function Editeur({ journalCode, cible, autres }: { journalCode: string; cible: E
         </div>
       )}
 
-      {!cible && lectureSeule && <p className="mb-4 text-sm text-muted">Aucune balance d’ouverture pour cet exercice.</p>}
-      {!cible && !info && !lectureSeule && (
+      {!cible && !info && (
         <div className="mb-4 rounded-xl border border-line bg-surface p-4 text-sm text-ink-soft">
           Saisissez le solde de chaque compte au {formatDate(exercice.debut)}
           {precedent ? `, reprenez-les de l’exercice ${precedent.annee}` : ''} ou importez la balance de votre ancien logiciel (bouton Importer, fichier

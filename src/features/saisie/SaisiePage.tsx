@@ -90,7 +90,7 @@ function defaultDate(mois: string): string {
 
 function SaisieView() {
   const { journaux, ecritures } = useCompta();
-  const { exercice, company, lectureSeule } = useCompany();
+  const { exercice, company } = useCompany();
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const mois = useMemo(() => moisDeExercice(exercice), [exercice]);
@@ -154,7 +154,7 @@ function SaisieView() {
     <>
       <PageHeader
         title={journal.libelle}
-        description={lectureSeule ? 'Cliquez sur une pièce pour voir ses lignes.' : 'Ctrl + Entrée valide la pièce, Ctrl + S l’enregistre en brouillard.'}
+        description="Ctrl + Entrée valide la pièce, Ctrl + S l’enregistre en brouillard."
         actions={
           <Link to={`/app/saisie/ecritures?journal=${encodeURIComponent(journal.code)}`} className="btn btn-secondary">
             <Files className="size-4" /> Toutes les pièces
@@ -184,7 +184,7 @@ function SaisieView() {
         </label>
       </div>
 
-      {lectureSeule && !editing ? null : exercice.statut === 'cloture' && !lectureSeule ? (
+      {exercice.statut === 'cloture' ? (
         <div className="card mb-4 flex items-center gap-3 p-4 text-sm text-muted">
           <Lock className="size-4" /> L’exercice {exercice.annee} est clôturé : la saisie est fermée.
         </div>
@@ -230,7 +230,6 @@ function ChoixJournal({
   mois: string;
   onModal: (state: JournalModalState) => void;
 }) {
-  const { lectureSeule } = useCompany();
   const duMois = ecritures.filter((e) => moisDe(e.date) === mois);
   const activite = (code: string) => {
     const pieces = duMois.filter((e) => e.journal === code);
@@ -240,7 +239,7 @@ function ChoixJournal({
   };
   return (
     <>
-      <PageHeader title={lectureSeule ? 'Que voulez-vous consulter ?' : 'Que voulez-vous saisir ?'} description={`Choisissez un journal. ${moisLabel(mois)}.`} />
+      <PageHeader title="Que voulez-vous saisir ?" description={`Choisissez un journal. ${moisLabel(mois)}.`} />
       <ul className="grid gap-3.5 sm:grid-cols-2 2xl:grid-cols-3">
         {actifs.map((j) => {
           const Icone = JOURNAL_ICONE[j.type];
@@ -260,7 +259,6 @@ function ChoixJournal({
               </Link>
               <button
                 type="button"
-                hidden={lectureSeule}
                 className="absolute right-2 top-2 grid size-10 place-items-center rounded-lg text-muted hover:bg-brand-50 hover:text-brand-700"
                 aria-label={`Modifier le journal ${j.libelle}`}
                 title="Modifier ce journal"
@@ -281,7 +279,7 @@ function ChoixJournal({
             </li>
           );
         })}
-        <li className={lectureSeule ? 'hidden' : 'flex'}>
+        <li className="flex">
           <button
             type="button"
             className="flex min-h-[104px] flex-1 items-center justify-center gap-2.5 rounded-[18px] border border-dashed border-line-strong px-5 font-semibold text-brand-700 transition-colors hover:border-brand-400 hover:bg-brand-50"
@@ -307,7 +305,6 @@ function JournalMenu({
   mois: string;
   onModal: (state: JournalModalState) => void;
 }) {
-  const { lectureSeule } = useCompany();
   const [open, setOpen] = useState(false);
   const ref = useFermeture(open, () => setOpen(false));
   const item = 'flex min-h-11 w-full items-center gap-3 rounded-lg px-2.5 text-left text-[15px] font-medium hover:bg-brand-50';
@@ -340,16 +337,12 @@ function JournalMenu({
             <Link role="menuitem" to={`/app/saisie?mois=${mois}`} className={item} onClick={() => setOpen(false)}>
               <LayoutGrid className="size-[18px]" /> Tous les journaux
             </Link>
-            {!lectureSeule && (
-              <>
-                <button role="menuitem" type="button" className={item} onClick={() => ouvrirModal({ mode: 'edit', journal })}>
-                  <Pencil className="size-[18px]" /> Modifier ce journal
-                </button>
-                <button role="menuitem" type="button" className={item} onClick={() => ouvrirModal({ mode: 'create' })}>
-                  <Plus className="size-[18px]" /> Ajouter un journal
-                </button>
-              </>
-            )}
+            <button role="menuitem" type="button" className={item} onClick={() => ouvrirModal({ mode: 'edit', journal })}>
+              <Pencil className="size-[18px]" /> Modifier ce journal
+            </button>
+            <button role="menuitem" type="button" className={item} onClick={() => ouvrirModal({ mode: 'create' })}>
+              <Plus className="size-[18px]" /> Ajouter un journal
+            </button>
           </div>
         </div>
       )}
@@ -376,13 +369,13 @@ function EcritureForm({
 }) {
   const compta = useCompta();
   const { accounts, status: planStatus } = usePlanComptable();
-  const { exercice, lectureSeule } = useCompany();
+  const { exercice } = useCompany();
   const toast = useToast();
   const label = useAccountLabel();
   const validee = editing?.statut === 'validee';
   /** Draft of a journal closed since: readable, and editable once the journal is reopened. */
-  const ferme = !validee && !journal.actif && !lectureSeule;
-  const locked = validee || ferme || lectureSeule;
+  const ferme = !validee && !journal.actif;
+  const locked = validee || ferme;
 
   const [draft, setDraft] = useState<EcritureDraft>(() =>
     editing
@@ -526,7 +519,7 @@ function EcritureForm({
       <div className="flex flex-wrap items-center gap-3 border-b border-line px-5 py-3">
         <JournalCode journal={journal} />
         <h2 className="font-bold">
-          {editing ? (validee ? `Écriture ${editing.numero}` : locked ? 'Brouillard' : 'Modifier le brouillard') : 'Nouvelle écriture'}
+          {editing ? (validee ? `Écriture ${editing.numero}` : ferme ? 'Brouillard' : 'Modifier le brouillard') : 'Nouvelle écriture'}
         </h2>
         {editing && (
           <Badge tone={validee ? 'success' : 'warning'}>{validee ? 'Validée' : 'Brouillard'}</Badge>
@@ -975,7 +968,6 @@ function Folio({
   onOpen: (id: string) => void;
 }) {
   const { validerEcritures } = useCompta();
-  const { lectureSeule } = useCompany();
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   const drafts = ecritures.filter((e) => e.statut === 'brouillard');
@@ -1010,7 +1002,7 @@ function Folio({
           {ecritures.length} écriture{ecritures.length > 1 ? 's' : ''}
           {drafts.length > 0 && ` · ${drafts.length} brouillard${drafts.length > 1 ? 's' : ''}`}
         </span>
-        {ready.length > 0 && !lectureSeule && (
+        {ready.length > 0 && (
           <button className="btn btn-secondary ml-auto h-8 px-3 text-[13px]" disabled={busy} onClick={() => void validateAll()}>
             <CheckCircle2 className="size-3.5" /> Valider les brouillards équilibrés ({ready.length})
           </button>

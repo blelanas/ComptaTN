@@ -13,7 +13,7 @@ import { useCompany } from '@/lib/company';
 import { formatMontant } from '@/lib/money';
 
 export default function DashboardPage() {
-  const { company, exercice, lectureSeule } = useCompany();
+  const { company, exercice } = useCompany();
   const { executer } = useShell();
   const compta = useCompta();
   usePageActions({ ouvrir: { run: () => executer('societes'), titre: 'Ouvrir une société' } });
@@ -31,9 +31,9 @@ export default function DashboardPage() {
         description={`${company.raisonSociale}, exercice du ${formatDate(exercice.debut)} au ${formatDate(exercice.fin)}`}
       />
       <div className="grid gap-3.5 sm:grid-cols-2 xl:grid-cols-3">
-        <Tuile to={saisie('achats')} icon={ShoppingBag} titre={lectureSeule ? 'Voir les achats' : 'Saisir un achat'} texte="Facture fournisseur, hors taxe" />
-        <Tuile to={saisie('ventes')} icon={ReceiptText} titre={lectureSeule ? 'Voir les ventes' : 'Saisir une vente'} texte="Facture client, hors taxe" />
-        <Tuile to={saisie('banque')} icon={Landmark} titre={lectureSeule ? 'Voir les règlements' : 'Saisir un règlement'} texte="Banque ou caisse" />
+        <Tuile to={saisie('achats')} icon={ShoppingBag} titre="Saisir un achat" texte="Facture fournisseur, hors taxe" />
+        <Tuile to={saisie('ventes')} icon={ReceiptText} titre="Saisir une vente" texte="Facture client, hors taxe" />
+        <Tuile to={saisie('banque')} icon={Landmark} titre="Saisir un règlement" texte="Banque ou caisse" />
         <Tuile to="/app/comptabilite/balance" icon={Scale} titre="Voir la balance" texte="Soldes de tous les comptes" />
         <Tuile to="/app/comptabilite/plan-comptable" icon={ListTree} titre="Chercher un compte" texte="Plan comptable SCE" />
         <Tuile to="/app/comptabilite/grand-livre" icon={BookOpen} titre="Consulter un compte" texte="Grand livre détaillé" />
@@ -42,7 +42,7 @@ export default function DashboardPage() {
         <Resultat />
         <DernieresPieces />
       </div>
-      {!lectureSeule && <ATerminer />}
+      <ATerminer />
     </>
   );
 }
@@ -122,7 +122,6 @@ function Resultat() {
 }
 
 function DernieresPieces() {
-  const { lectureSeule } = useCompany();
   const { ecritures, status, retry } = useCompta();
   const pret = status === 'ready';
   const last = (pret ? [...ecritures] : []).sort((a, b) => b.date.localeCompare(a.date) || (b.creeLe ?? '').localeCompare(a.creeLe ?? '')).slice(0, 6);
@@ -148,11 +147,9 @@ function DernieresPieces() {
       ) : last.length === 0 ? (
         <div className="py-8 text-center">
           <p className="text-muted">Aucune pièce pour cet exercice.</p>
-          {!lectureSeule && (
-            <Link to="/app/saisie" className="btn btn-accent mt-4">
-              Saisir la première pièce
-            </Link>
-          )}
+          <Link to="/app/saisie" className="btn btn-accent mt-4">
+            Saisir la première pièce
+          </Link>
         </div>
       ) : (
         <ul className="divide-y divide-line">
