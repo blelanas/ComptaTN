@@ -107,7 +107,7 @@ export function createFirestoreRepository(db: Firestore, user: RepositoryUser): 
   const invitationRef = (companyId: string, email: string) => doc(db, 'invitations', invitationId(companyId, email));
   const me = { nom: user.nom, email: emailKey(user.email) };
 
-  /** Entry counter shown to the super admin (who cannot read the entries). */
+  /** Entry counter shown in the super admin's list (without reading the entries). */
   const statsPatch = (delta: number, mois?: string) => ({
     ...(delta ? { 'stats.ecritures': increment(delta) } : {}),
     // Months that hold entries: lets the super admin delete them without reading the data.
@@ -116,9 +116,10 @@ export function createFirestoreRepository(db: Firestore, user: RepositoryUser): 
   });
 
   /**
-   * Deletes the company's data documents. Members can list the collection; the
-   * super admin cannot read it, so every possible document name is deleted too
-   * (deleting a missing document is allowed and does nothing).
+   * Deletes the company's data documents. Members list the collection; for the
+   * super admin, every possible document name is deleted instead, so that a
+   * deletion never depends on reading the data (deleting a missing document is
+   * allowed and does nothing).
    */
   const deleteData = async (company: Company, mois: string[] = []) => {
     const names = new Set(dataDocNames(company, mois));
@@ -329,6 +330,11 @@ export function createFirestoreRepository(db: Firestore, user: RepositoryUser): 
       return snap.docs
         .map((d) => toAdminCompany(d.id, d.data()))
         .sort((a, b) => a.raisonSociale.localeCompare(b.raisonSociale, 'fr'));
+    },
+
+    async loadCompany(companyId) {
+      const snap = await getDoc(companyRef(companyId));
+      return snap.exists() ? toCompany(snap.id, snap.data()) : null;
     },
 
     async invite(company, email) {

@@ -58,8 +58,10 @@ export interface Repository {
 
   /** True when the signed-in user is a platform administrator (config/superAdmins). */
   isSuperAdmin(): Promise<boolean>;
-  /** Every company on the platform, with a summary only (super admin). */
+  /** Every company on the platform, with a summary (super admin). */
   listAllCompanies(): Promise<AdminCompany[]>;
+  /** One company by id, null when it no longer exists. Members and the super admin only. */
+  loadCompany(companyId: string): Promise<Company | null>;
 
   invite(company: Company, email: string): Promise<void>;
   cancelInvite(company: Company, email: string): Promise<void>;
@@ -78,7 +80,7 @@ export interface Note {
   le: string;
 }
 
-/** What the super admin sees of a company: never its accounting data. */
+/** A company in the super admin's list. */
 export interface AdminCompany extends Company {
   /** ISO date-time, null for companies created before it was recorded. */
   createdAt: string | null;
