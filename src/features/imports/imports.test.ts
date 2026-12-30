@@ -435,6 +435,54 @@ describe('found by the review', () => {
     expect(preparerOuverture(lue, ferme, {})).toMatchObject({ reportFerme: true, pret: false });
   });
 
+  it('keeps one invoice whole when several rows share the account and the rate', () => {
+    const f = (...rows: CelluleLue[][]) => importer([['Date', 'N° facture', 'Fournisseur', 'Compte', 'HT', 'Taux TVA'], ...rows], { journalParDefaut: 'ACH' });
+    const row = (ht: CelluleLue, ref = 'F1', taux = 19): CelluleLue[] => ['2026-01-10', ref, 'Papeterie du Lac', '60700000', ht, taux];
+    const r = f(row(100), row(50), row(200, 'F1', 7));
+    expect(r.pieces.map((p) => [p.statut, p.rangs])).toEqual([['valide', [2, 3, 4]]]);
+    expect(lignes(r.pieces[0])).toEqual([['60700000', 350_000, 0], [COMPTES.tvaDeductible, 42_500, 0], ['40100001', 0, 392_500]]);
+    // The very same row twice is not added: the user decides.
+    const copie = f(row(100), row(50), row(100), row(100, 'F2'));
+    expect(copie.pieces.map((p) => [p.statut, p.rangs, p.doublon])).toEqual([
+      ['valide', [2, 3], undefined],
+      ['doublon', [4], 'Ligne identique à la ligne 2 du fichier.'],
+      ['valide', [5], undefined],
+    ]);
+    // The whole file pasted twice: nothing of the copy is ticked.
+    expect(f(row(100), row(50), row(100), row(50)).pieces.map((p) => p.statut)).toEqual(['valide', 'doublon', 'doublon']);
+    // An unreadable row blocks the whole invoice.
+    expect(f(row(100), row('12O')).pieces.map((p) => [p.statut, p.rangs])).toEqual([['erreur', [2, 3]]]);
+  });
+
+  it('takes one opening balance per exercice from a file', () => {
+    const an = (date: string, n: number): CelluleLue[][] => [['AN', date, n, '53200000', 10, ''], ['AN', date, n, '10100000', '', 10]];
+    const r = importer([['Journal', 'Date', 'N° pièce', 'Compte', 'Débit', 'Crédit'], ...an('2026-01-01', 1), ...an('2026-01-02', 2), ...an('2025-01-01', 1)], {}, { exercices: [exerciceCalendaire(2026), exerciceCalendaire(2025)] });
+    expect(r.pieces.map((p) => p.erreurs)).toEqual([[], ['L’exercice 2026 a déjà une balance d’ouverture.'], []]);
+  });
+
+  it('never gives a new piece the date of the one above', () => {
+    const r = importer([
+      ['Journal', 'Date', 'N° pièce', 'Compte', 'Débit', 'Crédit'],
+      ['OD', '2026-01-02', 1, '60700000', 10, ''], ['', '', 1, '53200000', '', 10],
+      ['OD', '', 2, '60700000', 5, ''], ['', '', '', '53200000', '', 5],
+      ['OD', '2026-01-04', 3, '60700000', 7, ''], ['', '', '', '53200000', '', 7],
+    ]);
+    expect(r.pieces.map((p) => [p.draft.date, p.draft.lignes.length, p.erreurs])).toEqual([['2026-01-02', 2, []], ['', 2, ['Date manquante.']], ['2026-01-04', 2, []]]);
+  });
+
+  it('reads « 40100001-Papeterie », but leaves « 401-A » to the user', () => {
+    expect(lireCompte('40100001-Papeterie')).toEqual({ compte: '40100001', nom: 'Papeterie' });
+    expect(lireCompte('401-A').compte).toBe('401-A');
+    expect(lireCompte('401-00001').compte).toBe('40100001');
+  });
+
+  it('ignores the total of a class that is not used, not a wrong one', () => {
+    const c = { compte: 0, libelle: 1, debit: 2, credit: 3 };
+    const lue = lireBalance([['3', 'Stocks', 0, 0], ['5', 'Trésorerie', 0, 0], ['53200000', 'Banque', 10, 0], ['4', 'Tiers', 7, 0]], 0, c);
+    expect(lue.totaux).toBe(1);
+    expect(lue.lignes.map((l) => [l.compte, Boolean(l.erreur)])).toEqual([['5', true], ['53200000', false], ['4', true]]);
+  });
+
   it('reports every piece without a date', () => {
     const r = importer([
       ['Journal', 'Date', 'N° pièce', 'Compte', 'Débit', 'Crédit'],

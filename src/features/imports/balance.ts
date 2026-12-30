@@ -69,7 +69,12 @@ export function lireBalance(rows: CelluleLue[][], debut: number, c: Colonnes<Cha
   const lignes = lues.filter((l) => {
     if (l.erreur || !/^\d+$/.test(l.compte) || l.compte.length >= MOUVEMENT_LENGTH) return true;
     const sous = numeros.filter((o) => o.compte.length > l.compte.length && o.compte.startsWith(l.compte));
-    if (sous.length === 0) return true;
+    if (sous.length === 0) {
+      // « 3 Stocks 0,000 »: a class that is not used.
+      if (l.compte.length > 1 || l.solde !== 0) return true;
+      totaux++;
+      return false;
+    }
     const feuilles = sous.filter((o) => !sous.some((p) => p.compte.length > o.compte.length && p.compte.startsWith(o.compte)));
     if (feuilles.reduce((s, o) => s + o.solde, 0) !== l.solde) return true;
     totaux++;

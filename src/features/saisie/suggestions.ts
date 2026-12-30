@@ -1,6 +1,7 @@
 /** Names of tiers suggested while typing the label of an entry. Pure, covered by suggestions.test.ts. */
 import { normalize } from '@/features/plan-comptable/accounts';
 import type { Tiers } from '@/features/tiers/model';
+import { emptyLigne, type LigneEcriture } from './ecritures';
 
 export interface Proposition {
   tiers: Tiers;
@@ -35,6 +36,18 @@ export function tiersProposes(libelle: string, tiers: Tiers[], limite = 30): Pro
     .sort((a, b) => a.rang - b.rang || a.tiers.nom.localeCompare(b.tiers.nom, 'fr'))
     .slice(0, limite)
     .map(({ tiers: t, debut, exact }) => ({ tiers: t, debut, exact }));
+}
+
+/**
+ * Puts the account of the chosen tiers on its line: the line of the tiers chosen before,
+ * else a line already meant for this kind of tiers, else the first free one.
+ */
+export function placerTiers(lignes: LigneEcriture[], tiers: Pick<Tiers, 'type' | 'compte'>, avant?: Pick<Tiers, 'compte'> | null): LigneEcriture[] {
+  const collectif = tiers.type === 'client' ? '411' : '401';
+  let i = avant ? lignes.findIndex((l) => l.compte === avant.compte) : -1;
+  if (i < 0) i = lignes.findIndex((l) => l.compte.startsWith(collectif));
+  if (i < 0) i = lignes.findIndex((l) => !l.compte);
+  return i < 0 ? [...lignes, { ...emptyLigne(), compte: tiers.compte }] : lignes.map((l, k) => (k === i ? { ...l, compte: tiers.compte } : l));
 }
 
 /** Keeps what was typed before the name, and writes the name in full. */

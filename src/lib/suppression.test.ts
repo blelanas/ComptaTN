@@ -31,12 +31,14 @@ describe('dataDocNames', () => {
     expect(names).toContain('ecritures-2026-12');
     expect(names).toContain('ecritures-2027-12');
     expect(names).not.toContain('ecritures-2023-12');
-    expect(names).toHaveLength(FIXED_DATA_DOCS.length + 4 * 13);
+    expect(names).toHaveLength(FIXED_DATA_DOCS.length + 4 * 12 * 2);
   });
 
   it('adds the recorded months, even outside the exercices', () => {
     const names = dataDocNames({ exercices: [exerciceCalendaire(2026)] }, ['2019-05', '2026-03', 'bad']);
     expect(names).toContain('ecritures-2019-05');
+    // The closing balance kept with an opening entry of that month.
+    expect(names).toContain('precedente-2019-05');
     expect(names.filter((n) => n === 'ecritures-2026-03')).toHaveLength(1);
     expect(names.some((n) => n.includes('bad'))).toBe(false);
   });

@@ -71,6 +71,7 @@ import { JOURNAL_TYPES, type Journal, type JournalType } from './journaux';
 import { MontantInput } from './MontantInput';
 import { AccountPicker, ComptaGate, Field, useAccountLabel, type AccountPickerHandle, type GroupeComptes } from './shared';
 import { dernierNumero, numerosDe, numerosLibres } from './stockage';
+import { placerTiers } from './suggestions';
 import { useCompta } from './store';
 
 export default function SaisiePage() {
@@ -450,16 +451,9 @@ function EcritureForm({
   const numeroPris = draft.ordre !== undefined && draft.ordre !== editing?.ordre && utilises.has(draft.ordre);
 
   const types = useMemo(() => (locked ? SANS_TYPE : typesDeTiers(journal.type)), [locked, journal.type]);
-  /** The account goes on the line already meant for a tiers, else on the first free line. */
   const choisirTiers = (tiers: Tiers, libelle: string) => {
     setTiersChoisi(tiers);
-    setDraft((d) => {
-      const collectif = tiers.type === 'client' ? '411' : '401';
-      let i = d.lignes.findIndex((l) => l.compte.startsWith(collectif));
-      if (i < 0) i = d.lignes.findIndex((l) => !l.compte);
-      const lignes = i < 0 ? [...d.lignes, { ...emptyLigne(), compte: tiers.compte }] : d.lignes.map((l, k) => (k === i ? { ...l, compte: tiers.compte } : l));
-      return { ...d, libelle, lignes };
-    });
+    setDraft((d) => ({ ...d, libelle, lignes: placerTiers(d.lignes, tiers, tiersChoisi) }));
   };
 
   const t = totaux(draft.lignes.filter((l) => !isEmptyLigne(l)));
@@ -567,7 +561,7 @@ function EcritureForm({
       titre: validee ? 'Une écriture validée ne se supprime pas' : ferme ? 'Ce journal est fermé' : 'Supprimer ce brouillard',
     },
     modifie,
-    aValider: modifie || enAttente.length > 0,
+    aValider: journal.type !== 'an' && (modifie || enAttente.length > 0),
   });
 
   const onKeyDown = (e: React.KeyboardEvent) => {
@@ -896,6 +890,7 @@ function EcritureForm({
             if (!editing) return vider();
             setDraft(brouillonDe(editing));
             setCheckMode(null);
+            setTiersChoisi(null);
             setRapideKey((k) => k + 1);
           }}
           onSupprimer={(e) => void compta.deleteEcriture(e).catch((err) => toast(errorMessage(err), 'danger'))}

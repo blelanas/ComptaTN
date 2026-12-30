@@ -104,9 +104,9 @@ function transaction<T>(companyId: string, lu: { exercices: ExerciceRef[]; mois?
   for (const m of livres.modifies) write(moisKey(companyId, m), livres.mois.get(m) ?? []);
   if (livres.numerosModifies) write(dataKey(companyId, 'numeros'), livres.numeros);
   if (livres.importsModifies) write(dataKey(companyId, 'imports'), livres.imports);
-  for (const [annee, balance] of livres.balances) {
-    if (balance) write(dataKey(companyId, `precedente-${annee}`), balance);
-    else removeKey(dataKey(companyId, `precedente-${annee}`));
+  for (const [mois, balance] of livres.balances) {
+    if (balance) write(dataKey(companyId, `precedente-${mois}`), balance);
+    else removeKey(dataKey(companyId, `precedente-${mois}`));
   }
   return result;
 }
@@ -217,8 +217,8 @@ export function createLocalRepository(): Repository {
       return transaction(companyId, { exercices, mois: exercices.flatMap(moisDeExercice) }, (l) => l.annulerImport(importId, exercices));
     },
 
-    async loadBalancePrecedente(companyId, annee) {
-      return get<BalancePrecedente>(dataKey(companyId, `precedente-${annee}`));
+    async loadBalancePrecedente(companyId, debut) {
+      return get<BalancePrecedente>(dataKey(companyId, `precedente-${moisDe(debut)}`));
     },
 
     async resetCompanyData(company) {

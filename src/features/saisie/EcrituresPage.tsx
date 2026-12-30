@@ -83,7 +83,8 @@ function EcrituresView() {
     [list],
   );
 
-  const valides = (e: Ecriture) => e.statut === 'brouillard' && e.libelle && e.lignes.length >= 2 && totaux(e.lignes).ecart === 0;
+  // A closed journal is read only: reopen it to validate its drafts.
+  const valides = (e: Ecriture) => e.statut === 'brouillard' && journalByCode.get(e.journal)?.actif !== false && e.libelle && e.lignes.length >= 2 && totaux(e.lignes).ecart === 0;
   const selectable = list.filter(valides);
   const chosen = selectable.filter((e) => selected.has(e.id));
   const brouillards = ecritures.filter((e) => e.statut === 'brouillard').length;

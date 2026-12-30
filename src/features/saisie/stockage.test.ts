@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { exerciceCalendaire } from '@/features/societes/model';
+import { exerciceCalendaire, makeExercice } from '@/features/societes/model';
 import { createLocalRepository } from '@/lib/repository.local';
 import type { Ecriture } from './ecritures';
 import {
@@ -228,12 +228,33 @@ describe('import', () => {
     l.importer(lot(an('old')), [x2026]);
     expect(ordres(l)).toEqual({ new: 1 });
     expect(l.imports.map((i) => i.statut)).toEqual(['remplace', 'actif']);
-    expect(l.balances.get(2026)).toBe(balance);
+    expect(l.balances.get('2026-01')).toBe(balance);
     l.annulerImport('i2', [x2026]);
-    expect(l.balances.get(2026)).toBeNull();
+    expect(l.balances.get('2026-01')).toBeNull();
 
     const v = livres([e('v', { journal: 'AN', date: '2026-01-01', statut: 'validee', numero: 'AN-2026-00001' })]);
     expect(() => v.importer(lot(an('v')), [x2026])).toThrow(/déjà validée/);
+  });
+
+  it('replaces an opening balance written in another opening journal', () => {
+    const ancien = e('old', { journal: 'RAN', date: '2026-01-01', ordre: 1 });
+    const l = livres([ancien]);
+    const balance = { annee: 2026, au: '2025-12-31', lignes: [], fichier: 'b.xlsx', importId: 'i1' };
+    l.importer({ record: record('i1', { type: 'balance' }), ecritures: [e('new', { journal: 'AN', date: '2026-01-01' })], ouverture: { remplace: ancien, balance } }, [x2026]);
+    expect(toutes(l).map((x) => [x.id, x.journal])).toEqual([['new', 'AN']]);
+    expect(l.delta).toBe(0);
+  });
+
+  it('the kept closing balance follows an exercice whose end moves to another year', async () => {
+    const repo = createLocalRepository();
+    const c = await repo.createCompany({ raisonSociale: 'Gamma', matriculeFiscal: '', activite: '', adresse: '', ville: '' }, x2026);
+    const balance = { annee: 2026, au: '2025-12-31', lignes: [], fichier: 'b.xlsx', importId: 'i1' };
+    await repo.importer(c.id, [x2026], { record: record('i1', { type: 'balance' }), ecritures: [e('an', { journal: 'AN', date: '2026-01-01' })], ouverture: { balance } });
+    const long = makeExercice('2026-01-01', '2027-06-30');
+    expect(long.annee).toBe(2027);
+    expect(await repo.loadBalancePrecedente(c.id, long.debut)).toMatchObject({ importId: 'i1' });
+    await repo.annulerImport(c.id, [long], 'i1');
+    expect(await repo.loadBalancePrecedente(c.id, long.debut)).toBeNull();
   });
 
   it('a balance import whose draft was deleted by hand no longer owns the kept closing balance', () => {
@@ -248,7 +269,7 @@ describe('import', () => {
     l.importer(lot('i2'), [x2026]);
     expect(l.imports.map((i) => i.statut)).toEqual(['remplace', 'actif']);
     expect(() => l.annulerImport('i1', [x2026])).toThrow();
-    expect(l.balances.get(2026)?.importId).toBe('i2');
+    expect(l.balances.get('2026-01')?.importId).toBe('i2');
   });
 
   it('refuses a month that would not fit in the database', () => {

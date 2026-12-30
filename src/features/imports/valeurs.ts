@@ -59,6 +59,9 @@ export function lireCompte(c: CelluleLue | undefined): { compte: string; nom: st
   const avecNom = /^(\d[\d.]{0,9}\d)\s*[-–:]?\s+(\D.*)$/.exec(t);
   const numero = avecNom?.[1].replace(/\./g, '') ?? '';
   if (avecNom && numero.length <= 8) return { compte: numero, nom: avecNom[2].trim() };
+  // « 40100001-Papeterie »: only a full number, « 401-A » may be an account of its own.
+  const colle = /^(\d{8})\s*[-–:]\s*(\p{L}.*)$/u.exec(t);
+  if (colle) return { compte: colle[1], nom: colle[2] };
   const chiffres = t.replace(/[\s.\-/]/g, '');
   return { compte: /^\d+$/.test(chiffres) ? chiffres : t, nom: '' };
 }

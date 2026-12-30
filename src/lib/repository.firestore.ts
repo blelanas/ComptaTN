@@ -46,7 +46,7 @@ import { chunk, dataDocNames } from './suppression';
  *   companies/{companyId}/data/ecritures-YYYY-MM    the entries of one month
  *   companies/{companyId}/data/numeros              piece numbers in use, per exercice and journal
  *   companies/{companyId}/data/imports              files imported (to cancel a whole import)
- *   companies/{companyId}/data/precedente-YYYY      closing balance imported for the year before exercice YYYY
+ *   companies/{companyId}/data/precedente-YYYY-MM   closing balance imported for the year before the exercice that starts in YYYY-MM
  *   companies/{companyId}/data/compteurs            old validation counters, no longer used
  *   invitations/{companyId}__{email} lets an invited person find the invitation
  *   config/superAdmins               { uids: [...] } platform administrators, edited in the console only
@@ -144,8 +144,8 @@ export function createFirestoreRepository(db: Firestore, user: RepositoryUser): 
       }
       if (livres.numerosModifies) tx.set(dataRef(companyId, 'numeros'), { exercices: livres.numeros, updatedAt: serverTimestamp() });
       if (livres.importsModifies) tx.set(dataRef(companyId, 'imports'), { imports: livres.imports, updatedAt: serverTimestamp() });
-      for (const [annee, balance] of livres.balances) {
-        const ref = dataRef(companyId, `precedente-${annee}`);
+      for (const [mois, balance] of livres.balances) {
+        const ref = dataRef(companyId, `precedente-${mois}`);
         if (balance) tx.set(ref, { ...balance, updatedAt: serverTimestamp() });
         else tx.delete(ref);
       }
@@ -320,10 +320,10 @@ export function createFirestoreRepository(db: Firestore, user: RepositoryUser): 
       return transaction(companyId, { exercices, mois: exercices.flatMap(moisDeExercice), imports: true }, (l) => l.annulerImport(importId, exercices));
     },
 
-    async loadBalancePrecedente(companyId, annee) {
-      const snap = await getDoc(dataRef(companyId, `precedente-${annee}`));
+    async loadBalancePrecedente(companyId, debut) {
+      const snap = await getDoc(dataRef(companyId, `precedente-${moisDe(debut)}`));
       if (!snap.exists()) return null;
-      const { au, lignes, fichier, importId } = snap.data() as BalancePrecedente;
+      const { annee, au, lignes, fichier, importId } = snap.data() as BalancePrecedente;
       return { annee, au, lignes, fichier, importId };
     },
 

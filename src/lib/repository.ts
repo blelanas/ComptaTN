@@ -60,8 +60,8 @@ export interface Repository {
   loadImports(companyId: string): Promise<ImportRecord[]>;
   /** Removes every entry of an import (refused once one is validated). Returns how many. */
   annulerImport(companyId: string, exercices: ExerciceRef[], importId: string): Promise<number>;
-  /** Closing balance imported for the year before this exercice, null when there is none. */
-  loadBalancePrecedente(companyId: string, annee: number): Promise<BalancePrecedente | null>;
+  /** Closing balance imported for the year before the exercice that starts on `debut`, null when there is none. */
+  loadBalancePrecedente(companyId: string, debut: string): Promise<BalancePrecedente | null>;
 
   /**
    * Deletes journals, tiers, entries, counters and the chart of accounts: the

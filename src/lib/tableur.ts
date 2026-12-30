@@ -83,6 +83,7 @@ export function lireCsv(source: string): string[][] {
   let ligne: string[] = [];
   let cellule = '';
   let guillemets = false;
+  let ouvertA = 0;
   const finCellule = () => {
     ligne.push(cellule.trim());
     cellule = '';
@@ -104,10 +105,12 @@ export function lireCsv(source: string): string[][] {
     } else if (c === '"' && cellule.trim() === '') {
       cellule = '';
       guillemets = true;
+      ouvertA = lignes.length + 1;
     } else if (c === sep) finCellule();
     else if (c === '\n') finLigne();
     else if (c !== '\r') cellule += c;
   }
+  if (guillemets) throw new FichierIllisibleError(`Un guillemet ouvert à la ligne ${ouvertA} n’est jamais refermé : la suite du fichier serait perdue. Corrigez-le puis réessayez.`);
   if (cellule !== '' || ligne.length > 0) finLigne();
   return lignes;
 }
