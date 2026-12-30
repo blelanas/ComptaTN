@@ -50,5 +50,11 @@ export function placerTiers(lignes: LigneEcriture[], tiers: Pick<Tiers, 'type' |
   return i < 0 ? [...lignes, { ...emptyLigne(), compte: tiers.compte }] : lignes.map((l, k) => (k === i ? { ...l, compte: tiers.compte } : l));
 }
 
+/** Line of the client or supplier in an entry already saved: only when there is a single one. */
+export function ligneDeTiers(lignes: LigneEcriture[]): LigneEcriture | null {
+  const trouvees = lignes.filter((l) => /^4[01]1/.test(l.compte));
+  return trouvees.length === 1 ? trouvees[0] : null;
+}
+
 /** Keeps what was typed before the name, and writes the name in full. */
 export const completerLibelle = (libelle: string, p: Pick<Proposition, 'tiers' | 'debut'>): string => libelle.slice(0, p.debut) + p.tiers.nom;

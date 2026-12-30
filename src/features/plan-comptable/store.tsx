@@ -60,12 +60,15 @@ export function PlanComptableProvider({ children }: { children: ReactNode }) {
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const chain = useRef<Promise<void>>(Promise.resolve());
 
+  /** Last version sent: an older one that fails must not replace it. */
+  const envoye = useRef<{ companyId: string; accounts: Account[] } | null>(null);
   const flush = useCallback(() => {
     if (timer.current) clearTimeout(timer.current);
     timer.current = null;
     const job = pending.current;
     if (!job) return;
     pending.current = null;
+    envoye.current = job;
     chain.current = chain.current.then(async () => {
       try {
         await repo.savePlan(job.companyId, job.accounts);
@@ -75,7 +78,7 @@ export function PlanComptableProvider({ children }: { children: ReactNode }) {
         }
       } catch (e) {
         // Keep the failed version so "Réessayer" can send it again.
-        pending.current ??= job;
+        if (envoye.current === job || envoye.current?.companyId !== job.companyId) pending.current ??= job;
         setSaveStatus('error');
         setSaveError(errorMessage(e));
       }
