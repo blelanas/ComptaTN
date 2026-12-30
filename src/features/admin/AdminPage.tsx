@@ -1,7 +1,7 @@
 import clsx from 'clsx';
-import { ArrowLeft, Building2, ExternalLink, FileText, KeyRound, Lock, Search, ShieldCheck, Trash2, Users } from 'lucide-react';
+import { ArrowLeft, Building2, ExternalLink, FileText, FolderOpen, KeyRound, Search, ShieldCheck, Trash2, Users } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link, Navigate } from 'react-router-dom';
+import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { FullPageLoader, Spinner } from '@/components/FullPageLoader';
 import { Logo } from '@/components/Logo';
 import { Badge, Modal, useToast } from '@/components/ui';
@@ -12,13 +12,14 @@ import { errorMessage } from '@/lib/errors';
 import type { AdminCompany } from '@/lib/repository';
 import { useCurrentUser, useSession } from '@/lib/session';
 import { ThemeToggle } from '@/lib/theme';
+import { ecrireVisite } from '@/lib/visite';
 
 type Access = 'checking' | 'denied' | 'granted';
 
 /**
  * Platform administration: every company with a summary (members, number of
- * entries, last activity). The accounting data itself stays private: the
- * security rules let the admin delete it, never read it.
+ * entries, last activity). The admin can open any company and work in it
+ * with the rights of its owner.
  */
 export default function AdminPage() {
   const { repo } = useCurrentUser();
@@ -49,6 +50,7 @@ function owner(c: AdminCompany) {
 function AdminConsole() {
   const { repo, user } = useCurrentUser();
   const toast = useToast();
+  const navigate = useNavigate();
   const [companies, setCompanies] = useState<AdminCompany[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [query, setQuery] = useState('');
@@ -68,6 +70,14 @@ function AdminConsole() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  // Back on this page: the company being visited is left.
+  useEffect(() => ecrireVisite(user.uid, null), [user.uid]);
+
+  const ouvrir = (c: AdminCompany) => {
+    ecrireVisite(user.uid, c.id);
+    navigate('/app');
+  };
 
   // Link to the Firebase console of this project (disabling or deleting logins needs a server).
   useEffect(() => {
@@ -121,7 +131,7 @@ function AdminConsole() {
         <div className="mb-6">
           <h1 className="text-2xl font-extrabold tracking-tight">Sociétés de la plateforme</h1>
           <p className="mt-1 flex items-center gap-1.5 text-sm text-muted">
-            <Lock className="size-3.5" /> Vous voyez un résumé de chaque société : les écritures et les données comptables restent privées.
+            <ShieldCheck className="size-3.5 shrink-0" /> Vous avez un accès complet à toutes les sociétés : ouvrez-en une pour la consulter ou la modifier.
           </p>
         </div>
 
@@ -202,6 +212,9 @@ function AdminConsole() {
                         <td className="num border-b border-line/60 px-4 py-3">{dateOf(c.majLe)}</td>
                         <td className="border-b border-line/60 px-4 py-3">
                           <div className="flex justify-end gap-1.5">
+                            <button className="btn btn-primary h-8 px-2.5 text-[13px]" onClick={() => ouvrir(c)} aria-label={`Ouvrir ${c.raisonSociale}`}>
+                              <FolderOpen className="size-3.5" /> Ouvrir
+                            </button>
                             <button className="btn btn-secondary h-8 px-2.5 text-[13px]" onClick={() => setMembersOf(c)}>
                               <Users className="size-3.5" /> Membres
                             </button>

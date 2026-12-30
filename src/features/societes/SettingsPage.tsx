@@ -136,12 +136,13 @@ function DangerZone() {
   const toast = useToast();
   const [dialog, setDialog] = useState<'vider' | 'supprimer' | null>(null);
   if (!isOwner) return null;
-  const autres = companies.length - 1;
+  // A visited company is not one of the admin's own.
+  const autres = companies.filter((c) => c.id !== company.id).length;
 
   return (
     <section className="card mt-6 max-w-3xl border-danger-600/30 p-6">
       <h2 className="font-bold text-danger-600">Zone dangereuse</h2>
-      <p className="mt-1 text-sm text-muted">Réservé au propriétaire. Ces actions sont définitives.</p>
+      <p className="mt-1 text-sm text-muted">Réservé au propriétaire et à l’administrateur de la plateforme. Ces actions sont définitives.</p>
       <div className="mt-4 divide-y divide-line rounded-xl border border-line">
         <div className="flex flex-wrap items-center justify-between gap-3 p-4">
           <div className="max-w-md">

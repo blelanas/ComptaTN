@@ -215,6 +215,10 @@ export function createLocalRepository(): Repository {
       });
     },
 
+    async loadCompany(companyId) {
+      return companies().find((c) => c.id === companyId) ?? null;
+    },
+
     async invite() {
       throw new DemoLimitError();
     },
