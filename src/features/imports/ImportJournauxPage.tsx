@@ -62,8 +62,8 @@ function ImportJournaux() {
   const [colonnes, setColonnes] = useState<Colonnes<ChampJournal>>({});
   const [choix, setChoix] = useState<Choix>(choixInitial);
   const [nouveaux, setNouveaux] = useState<Exercice[]>([]);
-  /** Pieces whose box was changed: valid ones are ticked by default, possible duplicates are not. */
-  const [inverses, setInverses] = useState<Set<number>>(new Set());
+  /** Boxes the user changed, by first line of the piece; the others follow the default: valid pieces ticked, possible duplicates not. */
+  const [coches, setCoches] = useState<Map<number, boolean>>(new Map());
   const [vue, setVue] = useState<Vue>('valide');
   const [existantes, setExistantes] = useState<{ cle: string; ecritures: Ecriture[] } | null>(null);
   const [erreurChargement, setErreurChargement] = useState<string | null>(null);
@@ -78,6 +78,12 @@ function ImportJournaux() {
   if (colonnes.journal === undefined && !choix.journalParDefaut) manquantes.push('Journal (choisissez-le ci-dessus)');
 
   const lues = useMemo(() => (etape === 2 ? lirePieces(lignes, entete + 1, disposition, colonnes) : null), [etape, lignes, entete, disposition, colonnes]);
+
+  /** The file has a journal column, but some rows leave it empty. */
+  const sansJournal = useMemo(
+    () => etape === 1 && colonnes.journal !== undefined && lirePieces(lignes, entete + 1, disposition, colonnes).some((p) => !p.journal),
+    [etape, lignes, entete, disposition, colonnes],
+  );
 
   // Entries already in Raqib, for the exercices of the file: duplicates and piece numbers.
   const concernes = useMemo(() => {
@@ -107,7 +113,7 @@ function ImportJournaux() {
     () => (lues && pret ? resoudre(lues, { journaux, accounts: plan.accounts, tiers, exercices: [...company.exercices, ...nouveaux], existantes: pret }, choix) : null),
     [lues, pret, journaux, plan.accounts, tiers, company.exercices, nouveaux, choix],
   );
-  const cochee = (p: PieceImport) => p.statut !== 'erreur' && (p.statut === 'valide') !== inverses.has(p.cle);
+  const cochee = (p: PieceImport) => p.statut !== 'erreur' && (coches.get(p.rangs[0]) ?? p.statut === 'valide');
   const choisies = r?.pieces.filter(cochee) ?? [];
   const totalDebit = choisies.reduce((s, p) => s + totaux(p.draft.lignes).debit, 0);
 
@@ -133,7 +139,7 @@ function ImportJournaux() {
     lireColonnes(f.feuilles[Math.max(0, reconnue)].lignes);
     setChoix(choixInitial());
     setNouveaux([]);
-    setInverses(new Set());
+    setCoches(new Map());
     setVue('valide');
     importId.current = newEcritureId();
     setEtape(1);
@@ -247,10 +253,16 @@ function ImportJournaux() {
               ))}
             </fieldset>
             <div className="mb-4 flex flex-wrap gap-4">
-              {colonnes.journal === undefined && (
+              {(colonnes.journal === undefined || sansJournal) && (
                 <label className="block">
                   <span className="label">
-                    Journal de tout le fichier<span className="text-danger-600"> *</span>
+                    {sansJournal ? (
+                      'Journal des lignes qui n’en ont pas'
+                    ) : (
+                      <>
+                        Journal de tout le fichier<span className="text-danger-600"> *</span>
+                      </>
+                    )}
                   </span>
                   <select className="input w-60" value={choix.journalParDefaut} onChange={(e) => setChoix({ ...choix, journalParDefaut: e.target.value })}>
                     <option value="">Choisir…</option>
@@ -331,7 +343,7 @@ function ImportJournaux() {
                   </Chiffre>
                 </div>
                 <ACompleter r={r} choix={choix} setChoix={setChoix} onExercices={(list) => setNouveaux((n) => [...n, ...list])} nouveaux={nouveaux} onRetirer={(debut) => setNouveaux((n) => n.filter((x) => x.debut !== debut))} />
-                <ListePieces pieces={r.pieces} vue={vue} setVue={setVue} cochee={cochee} setInverses={setInverses} creations={r.aCreer.comptes} fiches={r.aCreer.tiers} />
+                <ListePieces pieces={r.pieces} vue={vue} setVue={setVue} cochee={cochee} setCoches={setCoches} creations={r.aCreer.comptes} fiches={r.aCreer.tiers} />
               </>
             )}
             <Pied>
@@ -609,7 +621,7 @@ function ListePieces({
   vue,
   setVue,
   cochee,
-  setInverses,
+  setCoches,
   creations,
   fiches,
 }: {
@@ -617,7 +629,7 @@ function ListePieces({
   vue: Vue;
   setVue: (v: Vue) => void;
   cochee: (p: PieceImport) => boolean;
-  setInverses: (f: (s: Set<number>) => Set<number>) => void;
+  setCoches: (f: (m: Map<number, boolean>) => Map<number, boolean>) => void;
   creations: { numero: string; libelle: string }[];
   fiches: { compte: string; nom: string }[];
 }) {
@@ -627,12 +639,7 @@ function ListePieces({
   const liste = pieces.filter((p) => p.statut === vue);
   const toutes = liste.length > 0 && liste.every(cochee);
   const nom = (compte: string) => libelle(compte) || creations.find((c) => c.numero === compte)?.libelle || fiches.find((f) => f.compte === compte)?.nom || '';
-  const basculer = (cles: number[]) =>
-    setInverses((s) => {
-      const next = new Set(s);
-      for (const c of cles) if (!next.delete(c)) next.add(c);
-      return next;
-    });
+  const cocher = (choisies: PieceImport[], oui: boolean) => setCoches((m) => new Map([...m, ...choisies.map((p) => [p.rangs[0], oui] as const)]));
 
   return (
     <div>
@@ -671,7 +678,7 @@ function ListePieces({
                       className="size-4 accent-[var(--color-brand-600)]"
                       aria-label="Tout cocher"
                       checked={toutes}
-                      onChange={() => basculer(liste.filter((p) => cochee(p) === toutes).map((p) => p.cle))}
+                      onChange={() => cocher(liste, !toutes)}
                     />
                   )}
                 </th>
@@ -699,7 +706,7 @@ function ListePieces({
                             className="mt-0.5 size-4 accent-[var(--color-brand-600)]"
                             aria-label={`Importer la pièce, ${rangsTexte(p.rangs)}`}
                             checked={cochee(p)}
-                            onChange={() => basculer([p.cle])}
+                            onChange={() => cocher([p], !cochee(p))}
                           />
                         )}
                       </td>

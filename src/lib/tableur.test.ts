@@ -55,6 +55,10 @@ describe('CSV', () => {
     expect(lireCsv('a;"deux\nlignes";c')).toEqual([['a', 'deux\nlignes', 'c']]);
   });
 
+  it('refuses a quote that is never closed instead of swallowing the rows after it', () => {
+    expect(() => lireCsv('a;b\n"x;1\ny;2\n')).toThrow(/ouvert à la ligne 2 /);
+  });
+
   it('reads accents from UTF-8, UTF-16 and old Excel files', async () => {
     const attendu = [{ nom: 'Fichier', lignes: [['Libellé', 'Crédit']] }];
     expect(await lireTableur('a.csv', octets('Libellé;Crédit'))).toEqual(attendu);

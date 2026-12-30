@@ -46,8 +46,8 @@ export function HistoriqueImports() {
     } catch (e) {
       toast(errorMessage(e), 'danger');
     } finally {
-      setBusy(false);
       await charger();
+      setBusy(false);
     }
   };
 

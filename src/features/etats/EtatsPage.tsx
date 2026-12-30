@@ -58,18 +58,18 @@ function usePrecedent() {
   const precedent = exercicePrecedent(exercice, company.exercices);
   const mois = precedent ? moisDeExercice(precedent).join(',') : '';
   const [essai, setEssai] = useState(0);
-  const cle = `${company.id}|${exercice.annee}|${mois}|${dataVersion}|${essai}`;
+  const cle = `${company.id}|${exercice.debut}|${mois}|${dataVersion}|${essai}`;
   const [charge, setCharge] = useState<{ cle: string; valeur: Precedent } | null>(null);
 
   useEffect(() => {
     let cancelled = false;
-    Promise.all([mois ? repo.loadEcritures(company.id, mois.split(',')) : [], repo.loadBalancePrecedente(company.id, exercice.annee)])
+    Promise.all([mois ? repo.loadEcritures(company.id, mois.split(',')) : [], repo.loadBalancePrecedente(company.id, exercice.debut)])
       .then(([ecritures, cloture]) => !cancelled && setCharge({ cle, valeur: { status: 'ready', ecritures, cloture } }))
       .catch((e) => !cancelled && setCharge({ cle, valeur: { status: 'error', message: errorMessage(e) } }));
     return () => {
       cancelled = true;
     };
-  }, [repo, company.id, exercice.annee, mois, cle]);
+  }, [repo, company.id, exercice.debut, mois, cle]);
 
   // Never show the entries of another company or exercice while the right ones load.
   const etat: Precedent = charge?.cle === cle ? charge.valeur : { status: 'loading' };

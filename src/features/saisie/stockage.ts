@@ -252,8 +252,8 @@ export class Livres {
   readonly modifies = new Set<string>();
   numerosModifies = false;
   importsModifies = false;
-  /** Closing balances to write (null = delete), by exercice. */
-  readonly balances = new Map<number, BalancePrecedente | null>();
+  /** Closing balances to write (null = delete), by first month of the exercice they open. */
+  readonly balances = new Map<string, BalancePrecedente | null>();
   /** Entries added minus entries removed. */
   delta = 0;
 
@@ -439,10 +439,11 @@ export class Livres {
     return out;
   }
 
+  /** The draft to replace may be in another opening journal than the one used now. */
   private remplacerOuverture(lot: LotImport, x: ExerciceRef) {
     const { remplace, balance } = lot.ouverture!;
     const journal = lot.ecritures[0]?.journal;
-    for (const e of this.toutes().filter((o) => o.journal === journal && estDansExercice(o, x))) {
+    for (const e of this.toutes().filter((o) => (o.journal === journal || o.id === remplace?.id) && estDansExercice(o, x))) {
       if (e.statut === 'validee') throw new Error(`La balance d’ouverture ${x.annee} est déjà validée : elle ne peut plus être remplacée.`);
       if (e.id !== remplace?.id) throw new Error(`Une balance d’ouverture ${x.annee} existe déjà. Rechargez la page pour la voir.`);
       this.oter(e);
@@ -451,8 +452,8 @@ export class Livres {
       this.imports = this.imports.map((i) => (i.id === e.importId ? { ...i, statut: 'remplace' as const } : i));
     }
     // An earlier import whose draft was deleted by hand: cancelling it later must not touch this one.
-    this.imports = this.imports.map((i) => (i.type === 'balance' && i.statut === 'actif' && i.exercices.includes(x.annee) ? { ...i, statut: 'remplace' as const } : i));
-    this.balances.set(x.annee, balance);
+    this.imports = this.imports.map((i) => (i.type === 'balance' && i.statut === 'actif' && moisDe(i.du) === moisDe(x.debut) ? { ...i, statut: 'remplace' as const } : i));
+    this.balances.set(moisDe(x.debut), balance);
   }
 
   /** Removes everything an import created. Refused once one of its entries is validated. */
@@ -475,7 +476,7 @@ export class Livres {
     this.delta -= siennes.length;
     this.imports = this.imports.map((i) => (i.id === id ? { ...i, statut: 'annule' as const } : i));
     this.importsModifies = true;
-    if (record.type === 'balance') for (const annee of record.exercices) this.balances.set(annee, null);
+    if (record.type === 'balance') this.balances.set(moisDe(record.du), null);
     return siennes.length;
   }
 

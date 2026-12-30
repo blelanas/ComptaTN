@@ -137,11 +137,16 @@ export default function AppShell() {
   const autorise = useRef(false);
   /** The dialog closes after a confirmation too: that must not undo the navigation. */
   const confirme = useRef(false);
+  const aValiderIci = useRef(false);
   // Links, menus and the browser's Back button all go through here.
-  const blocker = useBlocker(
-    ({ currentLocation: ici, nextLocation: la }) =>
-      !autorise.current && (ici.pathname !== la.pathname ? estModifie() : journalDe(ici.search) !== journalDe(la.search) && (estModifie() || resteAValider())),
-  );
+  const blocker = useBlocker(({ currentLocation: ici, nextLocation: la }) => {
+    if (autorise.current) return false;
+    if (ici.pathname !== la.pathname) return estModifie();
+    if (journalDe(ici.search) === journalDe(la.search)) return false;
+    // The opening balance has nothing to validate here: leaving it only warns about what is not saved.
+    aValiderIci.current = resteAValider();
+    return aValiderIci.current || estModifie();
+  });
   const [aside, setAside] = useState<HTMLElement | null>(null);
 
   const page = pageOf(pathname);
@@ -164,7 +169,7 @@ export default function AppShell() {
     [navigate, proteger, signOut],
   );
   // Another journal: the entry page asks to validate first (its own dialog replaces the one below).
-  const autreJournal = blocker.state === 'blocked' && blocker.location.pathname === pathname;
+  const autreJournal = blocker.state === 'blocked' && blocker.location.pathname === pathname && aValiderIci.current;
   const changementJournal = useMemo(
     () => (autreJournal ? { continuer: () => blocker.proceed?.(), rester: () => blocker.reset?.() } : null),
     [autreJournal, blocker],
@@ -237,7 +242,7 @@ export default function AppShell() {
     return () => window.removeEventListener('beforeunload', onLeave);
   }, [visibles.modifie]);
 
-  const bloque = blocker.state === 'blocked' && blocker.location.pathname !== pathname;
+  const bloque = blocker.state === 'blocked' && !autreJournal;
 
   return (
     <ShellContext.Provider value={shell}>

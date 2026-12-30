@@ -162,9 +162,9 @@ export function PlanComptableProvider({ children }: { children: ReactNode }) {
       remove: (numero) => commit((prev) => prev.filter((a) => a.numero !== numero)),
       importLines: (lines) => commit((prev) => applyImport(prev, lines)),
       enregistrer: async () => {
-        flush();
-        // A save queued meanwhile counts too.
-        for (let c; c !== chain.current; ) {
+        // A change made meanwhile (its timer is running) is sent too. After a refusal there is no timer: stop.
+        for (let c; c !== chain.current || timer.current; ) {
+          flush();
           c = chain.current;
           await c;
         }

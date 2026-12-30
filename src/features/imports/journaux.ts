@@ -57,6 +57,8 @@ export interface PieceLue {
   libelle: string;
   matricule: string;
   erreurs: string[];
+  /** Invoice row identical to this line of the file. */
+  repete?: number;
   contenu:
     | { type: 'compte'; lignes: LigneLue[] }
     | { type: 'facture'; tiers: string; bases: BaseLue[] }
@@ -174,16 +176,23 @@ export function lirePieces(rows: CelluleLue[][], debut: number, disposition: Dis
       const texteDate = texte(row, 'date');
       const journal = base.journal || dernier.journal;
       const suite: boolean = !texteDate && courante !== null;
-      const date: string | null = suite ? dernier.date : datee(row, erreurs);
+      let date: string | null = suite ? dernier.date : datee(row, erreurs);
       if (!suite) dernier = { journal, date, texteDate };
       else dernier.journal = journal;
       const numero = base.numero || (c.numero === undefined ? base.reference : '');
-      const cle = `${journal}|${date ?? dernier.texteDate}|${numero}`;
+      let cle: string = `${journal}|${date ?? dernier.texteDate}|${numero}`;
       let piece: PieceLue | null | undefined;
       if (numero) piece = parCle.get(cle);
       else if (courante?.contenu.type === 'compte') {
         const equilibree = totaux(courante.contenu.lignes).ecart === 0;
         if (courante.journal === journal && courante.date === date && (!equilibree || (suite && c.numero !== undefined && !base.reference && !base.libelle))) piece = courante;
+      }
+      if (!piece && suite && (numero || c.numero !== undefined)) {
+        // Another piece starts without its date: never give it the date of the one above.
+        date = null;
+        dernier = { journal, date, texteDate };
+        cle = `${journal}||${numero}`;
+        piece = numero ? parCle.get(cle) : undefined;
       }
       if (piece?.contenu.type === 'compte') {
         piece.contenu.lignes.push(ligne);
@@ -219,16 +228,20 @@ export function lirePieces(rows: CelluleLue[][], debut: number, disposition: Dis
       const m = erreurs.some((e) => e.startsWith('Montant')) ? null : montantsFacture(lus);
       if (typeof m === 'string') erreurs.push(m);
       const ligne: BaseLue = { compte, ...(m && typeof m === 'object' ? m : { ht: 0, tva: 0, timbre: 0 }) };
-      // Same invoice on several rows: one per TVA rate or per account.
+      // Same invoice on several rows: one per TVA rate, per account or per article.
       const cle = base.reference && normalize(`${base.journal}|${base.date}|${base.reference}|${tiers}`);
       const deja = cle ? parCle.get(cle) : undefined;
-      const taux = (b: BaseLue) => (b.ht ? Math.round((b.tva / b.ht) * 100) : 0);
-      if (deja?.contenu.type === 'facture' && erreurs.length === 0 && deja.contenu.bases.every((b) => b.compte !== compte || taux(b) !== taux(ligne))) {
+      const identique = (b: BaseLue) => b.compte === compte && b.ht === ligne.ht && b.tva === ligne.tva && b.timbre === ligne.timbre;
+      const copie = deja?.contenu.type === 'facture' && erreurs.length === 0 ? deja.contenu.bases.findIndex(identique) : -1;
+      if (deja?.contenu.type === 'facture' && copie < 0) {
+        // An unreadable row blocks its whole invoice, never a part of it.
         deja.contenu.bases.push(ligne);
         deja.rangs.push(i + 1);
+        deja.erreurs.push(...erreurs);
         continue;
       }
-      const piece: PieceLue = { ...base, contenu: { type: 'facture', tiers, bases: [ligne] } };
+      // The very same row twice: kept apart, for the user to decide.
+      const piece: PieceLue = { ...base, ...(deja ? { repete: deja.rangs[copie] } : {}), contenu: { type: 'facture', tiers, bases: [ligne] } };
       out.push(piece);
       if (cle && !deja) parCle.set(cle, piece);
       continue;
@@ -543,10 +556,13 @@ export function resoudre(lues: PieceLue[], ctx: Contexte, choix: Choix): Resolut
       const ventes = journal?.type === 'ventes';
       if (journal && !ventes && journal.type !== 'achats') erreurs.push(`Le journal ${journal.code} n’est ni un journal d’achats ni un journal de ventes.`);
       const compteTiers = journal ? tiersDe(tiers, p.matricule, ventes ? 'client' : 'fournisseur', erreurs, vus) : '';
-      const bases = contenu.bases.map((b) => ({
-        compte: b.compte ? compteDe(b.compte, '', erreurs, vus) : compteDe(ventes ? choix.compteVentes : choix.compteAchats, '', erreurs, vus),
-        ht: b.ht,
-      }));
+      // One line per account, whatever the number of rows.
+      const parCompte = new Map<string, Millimes>();
+      for (const b of contenu.bases) {
+        const compte = compteDe(b.compte || (ventes ? choix.compteVentes : choix.compteAchats), '', erreurs, vus);
+        parCompte.set(compte, (parCompte.get(compte) ?? 0) + b.ht);
+      }
+      const bases = [...parCompte].map(([compte, ht]) => ({ compte, ht }));
       const somme = (k: 'tva' | 'timbre') => contenu.bases.reduce((s, b) => s + b[k], 0);
       lignes = lignesFacture({ ventes, compteTiers, bases, tva: somme('tva'), timbre: somme('timbre'), libelle });
       // TVA and timbre accounts: they may be missing from the plan too.
@@ -589,7 +605,7 @@ export function resoudre(lues: PieceLue[], ctx: Contexte, choix: Choix): Resolut
 
   const journaux = [...ctx.journaux, ...nouveauxJournaux.values()];
   marquerOuvertures(pieces, ctx, journaux);
-  marquerDoublons(pieces, ctx.existantes);
+  marquerDoublons(pieces, lues, ctx.existantes);
   garderNumeros(pieces, ctx);
   return {
     pieces,
@@ -621,10 +637,11 @@ function marquerOuvertures(pieces: PieceImport[], ctx: Contexte, journaux: Journ
   for (const p of pieces) {
     if (!an.has(p.draft.journal) || p.annee === null) continue;
     if (ouverts.has(p.annee)) refuser(p, `L’exercice ${p.annee} a déjà une balance d’ouverture.`);
+    else if (p.statut !== 'erreur') ouverts.add(p.annee);
   }
 }
 
-function marquerDoublons(pieces: PieceImport[], existantes: Ecriture[]) {
+function marquerDoublons(pieces: PieceImport[], lues: PieceLue[], existantes: Ecriture[]) {
   const total = (lignes: LigneEcriture[]) => totaux(lignes).debit;
   const comptes = (lignes: LigneEcriture[]) => [...new Set(lignes.map((l) => l.compte))].sort().join(',');
   const parReference = (e: Pick<EcritureDraft, 'journal' | 'piece' | 'lignes'>) => {
@@ -647,6 +664,7 @@ function marquerDoublons(pieces: PieceImport[], existantes: Ecriture[]) {
     const meme = contenus.get(parContenu(p.draft));
     const reference = cleReference(p.draft.piece);
     if (memeRef) p.doublon = `Même référence et même montant que ${memeRef}.`;
+    else if (lues[p.cle].repete) p.doublon = `Ligne identique à la ligne ${lues[p.cle].repete} du fichier.`;
     // Two different references are two documents, even on the same day for the same amount.
     else if (meme && !(reference && meme.reference && reference !== meme.reference)) p.doublon = `Même date, mêmes comptes et même montant que ${meme.ou}.`;
     if (p.doublon) p.statut = 'doublon';
