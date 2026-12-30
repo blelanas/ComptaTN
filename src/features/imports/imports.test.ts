@@ -452,6 +452,7 @@ describe('found by the review', () => {
     expect(f(row(100), row(50), row(100), row(50)).pieces.map((p) => p.statut)).toEqual(['valide', 'doublon', 'doublon']);
     // An unreadable row blocks the whole invoice.
     expect(f(row(100), row('12O')).pieces.map((p) => [p.statut, p.rangs])).toEqual([['erreur', [2, 3]]]);
+    expect(f(row(100), row('12O'), row(100)).pieces.map((p) => [p.statut, p.rangs])).toEqual([['erreur', [2, 3, 4]]]);
   });
 
   it('takes one opening balance per exercice from a file', () => {
@@ -468,6 +469,15 @@ describe('found by the review', () => {
       ['OD', '2026-01-04', 3, '60700000', 7, ''], ['', '', '', '53200000', '', 7],
     ]);
     expect(r.pieces.map((p) => [p.draft.date, p.draft.lignes.length, p.erreurs])).toEqual([['2026-01-02', 2, []], ['', 2, ['Date manquante.']], ['2026-01-04', 2, []]]);
+  });
+
+  it('asks for the date of a new piece in a file without numbers', () => {
+    const r = importer([
+      ['Journal', 'Date', 'Compte', 'Débit', 'Crédit'],
+      ['OD', '2026-01-02', '60700000', 10, ''], ['', '', '53200000', '', 10],
+      ['OD', '', '60700000', 5, ''], ['', '', '53200000', '', 5],
+    ]);
+    expect(r.pieces.map((p) => [p.draft.date, p.draft.lignes.length, p.erreurs])).toEqual([['2026-01-02', 2, []], ['', 2, ['Date manquante.']]]);
   });
 
   it('reads « 40100001-Papeterie », but leaves « 401-A » to the user', () => {

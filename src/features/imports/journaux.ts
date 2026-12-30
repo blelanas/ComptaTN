@@ -187,7 +187,7 @@ export function lirePieces(rows: CelluleLue[][], debut: number, disposition: Dis
         const equilibree = totaux(courante.contenu.lignes).ecart === 0;
         if (courante.journal === journal && courante.date === date && (!equilibree || (suite && c.numero !== undefined && !base.reference && !base.libelle))) piece = courante;
       }
-      if (!piece && suite && (numero || c.numero !== undefined)) {
+      if (!piece && suite) {
         // Another piece starts without its date: never give it the date of the one above.
         date = null;
         dernier = { journal, date, texteDate };
@@ -232,7 +232,7 @@ export function lirePieces(rows: CelluleLue[][], debut: number, disposition: Dis
       const cle = base.reference && normalize(`${base.journal}|${base.date}|${base.reference}|${tiers}`);
       const deja = cle ? parCle.get(cle) : undefined;
       const identique = (b: BaseLue) => b.compte === compte && b.ht === ligne.ht && b.tva === ligne.tva && b.timbre === ligne.timbre;
-      const copie = deja?.contenu.type === 'facture' && erreurs.length === 0 ? deja.contenu.bases.findIndex(identique) : -1;
+      const copie = deja?.contenu.type === 'facture' && erreurs.length === 0 && deja.erreurs.length === 0 ? deja.contenu.bases.findIndex(identique) : -1;
       if (deja?.contenu.type === 'facture' && copie < 0) {
         // An unreadable row blocks its whole invoice, never a part of it.
         deja.contenu.bases.push(ligne);

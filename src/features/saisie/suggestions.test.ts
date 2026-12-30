@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Tiers } from '@/features/tiers/model';
-import { completerLibelle, nomDansLibelle, placerTiers, tiersProposes } from './suggestions';
+import { completerLibelle, ligneDeTiers, nomDansLibelle, placerTiers, tiersProposes } from './suggestions';
 
 const tiers = (nom: string) => ({ id: nom, nom, type: 'fournisseur', compte: '40110001', actif: true }) as Tiers;
 const liste = [tiers('Sahel Équipements'), tiers('Bureau Sahel'), tiers('STEG')];
@@ -15,6 +15,13 @@ describe('line of the chosen tiers', () => {
     const un = placerTiers([l(''), l('')], client);
     expect(un.map((x) => x.compte)).toEqual(['41100001', '']);
     expect(placerTiers([l('41100001', 0, 500), l('53200000', 500)], fournisseur, client)).toEqual([l('40100001', 0, 500), l('53200000', 500)]);
+  });
+
+  it('finds the tiers line of a saved entry, unless there are several', () => {
+    const lignes = [l('53200000', 500), l('41100001', 0, 500)];
+    expect(placerTiers(lignes, fournisseur, ligneDeTiers(lignes)).map((x) => x.compte)).toEqual(['53200000', '40100001']);
+    expect(ligneDeTiers([l('41100001', 5), l('40100001', 0, 5)])).toBeNull();
+    expect(ligneDeTiers([l('53200000', 5)])).toBeNull();
   });
 
   it('uses the line of the same kind, else a free one, else a new one', () => {

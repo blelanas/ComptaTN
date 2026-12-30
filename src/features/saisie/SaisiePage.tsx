@@ -72,7 +72,7 @@ import { JOURNAL_TYPES, type Journal, type JournalType } from './journaux';
 import { MontantInput } from './MontantInput';
 import { AccountPicker, ComptaGate, Field, useAccountLabel, type AccountPickerHandle, type GroupeComptes } from './shared';
 import { dernierNumero, numerosDe, numerosLibres } from './stockage';
-import { placerTiers } from './suggestions';
+import { ligneDeTiers, placerTiers } from './suggestions';
 import { useCompta } from './store';
 
 export default function SaisiePage() {
@@ -474,7 +474,7 @@ function EcritureForm({
   const types = useMemo(() => (locked ? SANS_TYPE : typesDeTiers(journal.type)), [locked, journal.type]);
   const choisirTiers = (tiers: Tiers, libelle: string) => {
     setTiersChoisi(tiers);
-    setDraft((d) => ({ ...d, libelle, lignes: placerTiers(d.lignes, tiers, tiersChoisi) }));
+    setDraft((d) => ({ ...d, libelle, lignes: placerTiers(d.lignes, tiers, tiersChoisi ?? (editing && ligneDeTiers(d.lignes))) }));
   };
 
   const t = totaux(draft.lignes.filter((l) => !isEmptyLigne(l)));
@@ -1181,7 +1181,8 @@ function Folio({
     },
     { debit: 0, credit: 0 },
   );
-  const ready = drafts.filter((e) => totaux(e.lignes).ecart === 0 && e.lignes.length >= 2 && e.libelle);
+  // A closed journal is read-only.
+  const ready = drafts.filter((e) => journal.actif && totaux(e.lignes).ecart === 0 && e.lignes.length >= 2 && e.libelle);
 
   const validateAll = async () => {
     setBusy(true);
