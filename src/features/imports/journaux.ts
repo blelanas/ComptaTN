@@ -464,7 +464,12 @@ export function resoudre(lues: PieceLue[], ctx: Contexte, choix: Choix): Resolut
     // The kind expected by the journal first.
     const trouve = candidats.find((t) => t.type === type && t.actif) ?? (autreType ? candidats.find((t) => t.actif) : undefined);
     if (trouve) return trouve.compte;
-    if (/^\d{3,8}$/.test(propre.replace(/\s/g, ''))) return compteDe(propre.replace(/\s/g, ''), '', erreurs, vus);
+    if (/^\d{3,8}$/.test(propre.replace(/\s/g, ''))) {
+      const compte = compteDe(propre.replace(/\s/g, ''), '', erreurs, vus);
+      // An invoice of a supplier never goes to a customer account, nor the other way round.
+      if (!autreType && !compte.startsWith(type === 'client' ? '41' : '40')) erreurs.push(`Le compte ${compte} n’est pas un compte de ${type} (${type === 'client' ? '41' : '40'}…).`);
+      return compte;
+    }
     if (!propre) {
       erreurs.push(type === 'client' ? 'Client manquant.' : 'Fournisseur manquant.');
       return '';

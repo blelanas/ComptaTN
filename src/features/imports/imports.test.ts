@@ -6,7 +6,7 @@ import { exerciceCalendaire, exercicePourDate, makeExercice } from '@/features/s
 import type { Tiers } from '@/features/tiers/model';
 import type { CelluleLue } from '@/lib/tableur';
 import { CREER, lireBalance, preparerOuverture } from './balance';
-import { CHAMPS_BALANCE, colonnesManquantes, trouverColonnesBalance, trouverDisposition, trouverEntetes } from './colonnes';
+import { CHAMPS_BALANCE, colonnesManquantes, devinerSansEntetes, trouverColonnesBalance, trouverDisposition, trouverEntetes } from './colonnes';
 import { aCreerPour, choixInitial, lirePieces, montantsFacture, resoudre, type Choix, type Contexte } from './journaux';
 import { lireCompte, lireDate, lireMontant, lireTaux } from './valeurs';
 
@@ -341,6 +341,7 @@ describe('found by the review', () => {
   it('reads C and D as on a bank statement for payments', () => {
     const r = importer([['Date', 'Libellé', 'Client', 'Montant', 'Sens', 'Encaissement prévu'], ['05/03/2026', 'Virement', 'Client Exemple', 500, 'C'], ['06/03/2026', 'Frais', 'Papeterie du Lac', 20, 'D']].map((l) => l.slice(0, 5)), { journalParDefaut: 'BQ' });
     expect(r.disposition).toBe('tresorerie');
+    expect(r.pieces.map((p) => p.erreurs)).toEqual([[], []]);
     expect(r.pieces.map((p) => lignes(p)[0].slice(1))).toEqual([[500_000, 0], [20_000, 0]]);
     expect(r.pieces.map((p) => lignes(p)[0][0])).toEqual(['53200000', '40100001']);
   });
@@ -400,6 +401,38 @@ describe('found by the review', () => {
       { compteTresorerie: '60700000' },
     );
     expect(r.pieces.map((p) => p.draft.libelle)).toEqual(['Solde facture 12', 'Solde initial du chantier']);
+  });
+
+  it('refuses a customer account on a purchase, and the other way round', () => {
+    const facture = (journal: string, compteTiers: string) =>
+      importer([['Journal', 'Date', 'Fournisseur', 'HT', 'Taux de TVA'], [journal, '05/03/2026', compteTiers, 100, 19]]).pieces[0].erreurs;
+    expect(facture('ACH', '41100001')).toEqual(['Le compte 41100001 n’est pas un compte de fournisseur (40…).']);
+    expect(facture('VTE', '40100001')).toEqual(['Le compte 40100001 n’est pas un compte de client (41…).']);
+    expect(facture('ACH', '40100001')).toEqual([]);
+  });
+
+  it('refuses an amount that is too big, however it is written', () => {
+    expect(lireMontant('999999999999999999,12345')).toBeNull();
+    expect(lireMontant('-999999999999999999,12345')).toBeNull();
+    expect(lireMontant('12,34567')).toBe(12_346);
+  });
+
+  it('reads an account with dots and its name in one cell', () => {
+    expect(lireCompte('401.00001 - Papeterie')).toEqual({ compte: '40100001', nom: 'Papeterie' });
+    expect(devinerSansEntetes([['31.12.2025', 'Balance'], ['401.00001', 'Papeterie', 0, 10]])).toEqual({ compte: 0, libelle: 1, debit: 2, credit: 3 });
+  });
+
+  it('never drops a balance row silently, but skips titles repeated on each page', () => {
+    const c = { compte: 0, libelle: 1, debit: 2, credit: 3 };
+    const lue = lireBalance([['', 'Banque', '12O0,000', ''], ['', 'Caisse', 50, 'abc'], ['Compte', 'Libellé', 'Débit', 'Crédit'], ['', '', '31/12/2025', '31/12/2025'], ['', 'Page 2 sur 3', '', '']], 0, c);
+    expect(lue.lignes.map((l) => [l.rang, l.erreur])).toEqual([[1, 'Montant illisible.'], [2, 'Montant illisible.']]);
+  });
+
+  it('blocks the import when the account of the result is closed', () => {
+    const lue = lireBalance([['53200000', 'Banque', 10, 0], ['70700000', 'Ventes', 0, 10]], 0, { compte: 0, libelle: 1, debit: 2, credit: 3 });
+    expect(preparerOuverture(lue, accounts, {})).toMatchObject({ reportFerme: false, pret: true });
+    const ferme = [...accounts.filter((a) => a.numero !== '12110000'), compte('12110000', 'Report', false)];
+    expect(preparerOuverture(lue, ferme, {})).toMatchObject({ reportFerme: true, pret: false });
   });
 
   it('reports every piece without a date', () => {

@@ -11,7 +11,7 @@ import { formatDate } from '@/features/societes/model';
 import { useCompany } from '@/lib/company';
 
 const KPIS = [
-  { label: 'Chiffre d’affaires', hint: 'Classe 7', icon: TrendingUp },
+  { label: 'Chiffre d’affaires', hint: 'Comptes 70', icon: TrendingUp },
   { label: 'Charges', hint: 'Classe 6', icon: TrendingDown },
   { label: 'Trésorerie', hint: 'Banques et caisse', icon: Wallet },
   { label: 'Résultat provisoire', hint: 'Produits − charges', icon: Scale },
@@ -21,12 +21,14 @@ export default function DashboardPage() {
   const { company, exercice } = useCompany();
   const { executer } = useShell();
   usePageActions({ ouvrir: { run: () => executer('societes'), titre: 'Ouvrir une société' } });
-  const { tree, status } = usePlanComptable();
+  const plan = usePlanComptable();
+  const { tree, status } = plan;
   const nodes = [...tree.values()];
   const imputables = nodes.filter((n) => !n.isGroup).length;
   const personnalises = nodes.filter((n) => n.origine === 'perso').length;
   const loading = status !== 'ready';
   const compta = useCompta();
+  const erreur = plan.loadError ?? compta.loadError;
   const hasEntries = compta.status === 'ready' && compta.ecritures.length > 0;
   const produits = -soldeDesComptes(compta.soldes, ['7']);
   const charges = soldeDesComptes(compta.soldes, ['6']);
@@ -101,6 +103,23 @@ export default function DashboardPage() {
         </div>
       </section>
 
+      {(plan.status === 'error' || compta.status === 'error') && (
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-danger-50 px-4 py-3 text-sm text-danger-600">
+          <p>
+            <strong>Impossible de charger les données.</strong> {erreur}
+          </p>
+          <button
+            className="btn btn-secondary"
+            onClick={() => {
+              if (plan.status === 'error') plan.retry();
+              if (compta.status === 'error') compta.retry();
+            }}
+          >
+            Réessayer
+          </button>
+        </div>
+      )}
+
       <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {KPIS.map((k, i) => (
           <div key={k.label} className="card p-5">
@@ -112,7 +131,7 @@ export default function DashboardPage() {
               {hasEntries ? formatMontant(values[i]) : '—'} <span className="text-sm font-semibold">TND</span>
             </p>
             <p className="mt-1 text-xs text-faint">
-              {k.hint} · {hasEntries ? 'brouillards compris' : 'dès la première écriture'}
+              {k.hint} · {hasEntries ? 'brouillards compris' : compta.status === 'ready' ? 'dès la première écriture' : compta.status === 'error' ? 'non chargé' : 'chargement…'}
             </p>
           </div>
         ))}

@@ -241,7 +241,7 @@ export function controles(
   };
   const { soldes } = etats;
   add('desequilibre', 'erreur', totalActifs(etats) - totalPassifs(etats));
-  if (precedentAvecEcritures && !ecritures.some((e) => journauxAN.has(e.journal) && (arrete.brouillards || e.statut === 'validee'))) {
+  if (precedentAvecEcritures && !ecritures.some((e) => journauxAN.has(e.journal) && e.date <= arrete.au && (arrete.brouillards || e.statut === 'validee'))) {
     add('ouverture', 'erreur', 1);
   }
   for (const [compte, solde] of soldes) {

@@ -6,7 +6,7 @@ import { Badge, PageHeader, useToast } from '@/components/ui';
 import { TH, useLibelles } from '@/features/consultation/shared';
 import { usePlanComptable } from '@/features/plan-comptable/store';
 import { moisDeExercice, newEcritureId, sortEcritures, totaux, type Ecriture } from '@/features/saisie/ecritures';
-import { JOURNAL_TYPES, type JournalType } from '@/features/saisie/journaux';
+import { JOURNAL_TYPES, type Journal, type JournalType } from '@/features/saisie/journaux';
 import { AccountPicker, ComptaGate } from '@/features/saisie/shared';
 import { avecNumeros } from '@/features/saisie/stockage';
 import { useCompta } from '@/features/saisie/store';
@@ -116,6 +116,12 @@ function ImportJournaux() {
     setDisposition(trouve.disposition);
     setEntete(trouve.entetes.ligne);
     setColonnes(trouve.entetes.colonnes);
+  };
+  /** Journals that can hold the whole file. */
+  const accepte = (d: Disposition, j: Journal) => j.actif && (d === 'compte' || (d === 'facture' ? ['achats', 'ventes'] : ['banque', 'caisse']).includes(j.type));
+  const changerDisposition = (d: Disposition) => {
+    lireColonnes(lignes, d);
+    setChoix((c) => (journaux.some((j) => j.code === c.journalParDefaut && accepte(d, j)) ? c : { ...c, journalParDefaut: '' }));
   };
   const ouvrirFichier = (f: Fichier) => {
     const reconnue = f.feuilles.findIndex((x) => {
@@ -232,7 +238,7 @@ function ImportJournaux() {
                   key={d.id}
                   className={clsx('flex cursor-pointer gap-3 rounded-xl border p-3', disposition === d.id ? 'border-brand-500 bg-brand-50' : 'border-line hover:border-line-strong')}
                 >
-                  <input type="radio" name="disposition" className="mt-1 size-4 accent-[var(--color-brand-600)]" checked={disposition === d.id} onChange={() => lireColonnes(lignes, d.id)} />
+                  <input type="radio" name="disposition" className="mt-1 size-4 accent-[var(--color-brand-600)]" checked={disposition === d.id} onChange={() => changerDisposition(d.id)} />
                   <span>
                     <span className="block text-sm font-semibold">{d.titre}</span>
                     <span className="block text-[13px] text-muted">{d.texte}</span>
@@ -249,7 +255,7 @@ function ImportJournaux() {
                   <select className="input w-60" value={choix.journalParDefaut} onChange={(e) => setChoix({ ...choix, journalParDefaut: e.target.value })}>
                     <option value="">Choisir…</option>
                     {journaux
-                      .filter((j) => j.actif && (disposition === 'compte' || (disposition === 'facture' ? ['achats', 'ventes'] : ['banque', 'caisse']).includes(j.type)))
+                      .filter((j) => accepte(disposition, j))
                       .map((j) => (
                         <option key={j.code} value={j.code}>
                           {j.code} · {j.libelle}

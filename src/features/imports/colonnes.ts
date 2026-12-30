@@ -1,7 +1,7 @@
 /** Finds which column of a file holds what, from its headers. Pure logic, covered by imports.test.ts. */
 import { normalize } from '@/features/plan-comptable/accounts';
 import type { CelluleLue } from '@/lib/tableur';
-import { lireMontant, texteDe } from './valeurs';
+import { lireDate, lireMontant, texteDe } from './valeurs';
 
 export interface Champ<K extends string = string> {
   id: K;
@@ -122,7 +122,8 @@ export function trouverColonnesBalance(lignes: CelluleLue[][]): Entetes<ChampBal
 
 /** A balance without headers: compte ; (libellé) ; débit ; crédit, or compte ; solde. */
 export function devinerSansEntetes(lignes: CelluleLue[][]): Colonnes<ChampBalance> {
-  const ligne = lignes.find((l) => /^\d{2,8}$/.test(texteDe(l[0]).replace(/\s/g, '')) && l.length > 1);
+  const estCompte = (t: string) => /^\d{2,8}$/.test(t.replace(/[\s.]/g, '')) && !(t.includes('.') && lireDate(t));
+  const ligne = lignes.find((l) => estCompte(texteDe(l[0])) && l.length > 1);
   if (!ligne) return {};
   const texte = /[a-z]/i.test(texteDe(ligne[1])) && lireMontant(ligne[1]) === null ? 1 : undefined;
   const debut = texte ? 2 : 1;

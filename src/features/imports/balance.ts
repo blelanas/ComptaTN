@@ -8,7 +8,7 @@ import type { LigneEcriture } from '@/features/saisie/ecritures';
 import type { Millimes } from '@/lib/money';
 import type { CelluleLue } from '@/lib/tableur';
 import type { ChampBalance, Colonnes } from './colonnes';
-import { completer, lireCompte, lireMontant, texteDe } from './valeurs';
+import { completer, lireCompte, lireDate, lireMontant, texteDe } from './valeurs';
 
 export interface LigneBalanceLue {
   /** Line number in the file. */
@@ -30,6 +30,12 @@ export interface BalanceLue {
 
 const estTotal = (t: string) => /\b(total|totaux|classe|cumul|report|solde|balance|resultat)\b/i.test(t.normalize('NFD').replace(/[\u0300-\u036f]/g, ''));
 
+/** « 12O0,000 » is an amount badly written; « Solde débiteur » or a date is a title repeated on each page. */
+const estMontantMalEcrit = (c: CelluleLue | undefined) => {
+  const t = texteDe(c);
+  return lireMontant(c) === null && /\d/.test(t) && !/[a-zà-ÿ]{4,}/i.test(t) && !lireDate(c);
+};
+
 /** @param debut index of the first row after the headers. */
 export function lireBalance(rows: CelluleLue[][], debut: number, c: Colonnes<ChampBalance>): BalanceLue {
   const lues: LigneBalanceLue[] = [];
@@ -40,12 +46,15 @@ export function lireBalance(rows: CelluleLue[][], debut: number, c: Colonnes<Cha
     const row = rows[i] ?? [];
     const { compte, nom } = lireCompte(cell(row, 'compte'));
     const libelle = texteDe(cell(row, 'libelle')) || nom;
-    const montants = c.solde !== undefined && c.debit === undefined ? [lireMontant(cell(row, 'solde')), 0] : [lireMontant(cell(row, 'debit')), lireMontant(cell(row, 'credit'))];
+    const cellules = c.solde !== undefined && c.debit === undefined ? [cell(row, 'solde')] : [cell(row, 'debit'), cell(row, 'credit')];
+    const montants = [lireMontant(cellules[0]), cellules.length > 1 ? lireMontant(cellules[1]) : 0];
     const illisible = montants.includes(null);
     const solde = illisible ? 0 : montants[0]! - montants[1]!;
     if (!/^\d+$/.test(compte)) {
       if (estTotal(compte) || (!compte && estTotal(libelle))) totaux++;
-      else if (!illisible && montants.some((m) => m !== 0)) {
+      else if (illisible && (cellules.some(estMontantMalEcrit) || montants.some((m) => m))) {
+        lues.push({ rang: i + 1, compte, libelle, solde: 0, erreur: 'Montant illisible.' });
+      } else if (!illisible && montants.some((m) => m !== 0)) {
         lues.push({ rang: i + 1, compte, libelle, solde, ...(compte ? {} : { erreur: 'Numéro de compte manquant.' }) });
       }
       continue;
@@ -95,6 +104,8 @@ export interface OuverturePreparee {
   resultat: Millimes;
   /** Account the result is carried to, null when it is zero. */
   compteReport: string | null;
+  /** That account is closed: the opening balance could never be validated. */
+  reportFerme: boolean;
   totalDebit: Millimes;
   totalCredit: Millimes;
   manquants: CompteManquant[];
@@ -132,6 +143,7 @@ export function preparerOuverture(lue: BalanceLue, accounts: Account[], choix: C
   const { lignes, resultat } = ouvrirDepuisSoldes(soldes);
   const compteReport = resultat > 0 ? COMPTE_REPORT_CREDITEUR : resultat < 0 ? COMPTE_REPORT_DEBITEUR : null;
   if (compteReport && !plan.has(compteReport)) aCreer.set(compteReport, `Résultats reportés antérieurs (${resultat > 0 ? 'créditeurs' : 'débiteurs'})`);
+  const reportFerme = compteReport !== null && plan.get(compteReport)?.actif === false;
   const erreurs = lue.lignes.filter((l) => l.erreur);
   const list = [...manquants.values()];
   return {
@@ -139,6 +151,7 @@ export function preparerOuverture(lue: BalanceLue, accounts: Account[], choix: C
     cloture: [...soldes].filter(([, s]) => s !== 0).sort(([a], [b]) => (a < b ? -1 : 1)).map(([compte, s]) => ({ compte, ...sens(s) })),
     resultat,
     compteReport,
+    reportFerme,
     totalDebit,
     totalCredit,
     manquants: list,
@@ -147,6 +160,7 @@ export function preparerOuverture(lue: BalanceLue, accounts: Account[], choix: C
     pret:
       lignes.length > 1 &&
       erreurs.length === 0 &&
+      !reportFerme &&
       totalDebit === totalCredit &&
       list.every((m) => (choix[m.compte] === CREER ? m.numero !== null : Boolean(choix[m.compte]))),
   };

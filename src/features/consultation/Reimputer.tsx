@@ -95,7 +95,14 @@ export function Reimputer({ compte: initial, onClose }: { compte: string; onClos
   }, [ecritures, compte]);
 
   const q = normalize(query.trim());
-  const visibles = q ? lignes.filter((l) => normalize(`${l.libelle} ${l.piece} ${l.journal} ${l.ordre} ${formatDate(l.date)} ${(l.debit || l.credit) / 1000}`).includes(q)) : lignes;
+  const sansEspaces = (s: string) => s.replace(/\s/g, '');
+  const visibles = q
+    ? lignes.filter(
+        (l) =>
+          normalize(`${l.libelle} ${l.piece} ${l.journal} ${l.ordre} ${formatDate(l.date)} ${(l.debit || l.credit) / 1000}`).includes(q) ||
+          sansEspaces(formatMontant(l.debit || l.credit)).includes(sansEspaces(q)),
+      )
+    : lignes;
   const libres = visibles.filter((l) => !l.bloquee);
   const selection = lignes.filter((l) => choisies.has(l.cle) && !l.bloquee);
   const validees = selection.filter((l) => !l.brouillard);
@@ -174,7 +181,7 @@ export function Reimputer({ compte: initial, onClose }: { compte: string; onClos
             <button className="btn btn-secondary mr-auto" disabled={busy} onClick={() => setApercu(false)}>
               <ArrowLeft className="size-4" /> Retour
             </button>
-            <button className="btn btn-primary" disabled={busy || !odPrete} onClick={() => void confirmer()}>
+            <button className="btn btn-primary" disabled={busy || !pret || !odPrete} onClick={() => void confirmer()}>
               <ArrowRightLeft className="size-4" /> {busy ? 'Enregistrement…' : `Réimputer ${selection.length} ligne${selection.length > 1 ? 's' : ''}`}
             </button>
           </>

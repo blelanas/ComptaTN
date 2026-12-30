@@ -41,7 +41,7 @@ export function lireMontant(c: CelluleLue | undefined): Millimes | null {
   // More than 3 decimals (computed by a formula): round to the millime.
   const longue = /^(-?\d+)[.,](\d{4,})$/.exec(t);
   const v = longue ? Math.round(Number(`${longue[1]}.${longue[2]}`) * 1000) : parseMontant(t);
-  return v === null ? null : signe * v || 0;
+  return v === null || !(Math.abs(v) <= MAX_MILLIMES) ? null : signe * v || 0;
 }
 
 /** 19, « 19 % » or 0,19 → 19. */
@@ -56,8 +56,9 @@ export function lireTaux(c: CelluleLue | undefined): number | null {
 /** Account as written: « 401.001 » → 401001, « 40100001 - Sahel » → 40100001 + its name. */
 export function lireCompte(c: CelluleLue | undefined): { compte: string; nom: string } {
   const t = texteDe(c);
-  const avecNom = /^(\d{2,8})\s*[-–:]?\s+(\D.*)$/.exec(t);
-  if (avecNom) return { compte: avecNom[1], nom: avecNom[2].trim() };
+  const avecNom = /^(\d[\d.]{0,9}\d)\s*[-–:]?\s+(\D.*)$/.exec(t);
+  const numero = avecNom?.[1].replace(/\./g, '') ?? '';
+  if (avecNom && numero.length <= 8) return { compte: numero, nom: avecNom[2].trim() };
   const chiffres = t.replace(/[\s.\-/]/g, '');
   return { compte: /^\d+$/.test(chiffres) ? chiffres : t, nom: '' };
 }

@@ -96,7 +96,12 @@ function EtatsView() {
   const { au, brouillards } = periode;
   const etats = useMemo(() => calculerEtats(ecritures, { au, brouillards }), [ecritures, au, brouillards]);
 
-  const ecrituresPrecedentes = chargement.status === 'ready' ? chargement.ecritures : null;
+  // Exercices may share a month: only the entries of the previous one.
+  const ecrituresPrecedentes = useMemo(
+    () => (chargement.status === 'ready' && precedent ? chargement.ecritures.filter((e) => e.date >= precedent.debut && e.date <= precedent.fin) : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [chargement.status === 'ready' && chargement.ecritures, precedent],
+  );
   const cloture = chargement.status === 'ready' ? chargement.cloture : null;
   /** The imported closing balance, else the entries of last year, else the opening balance (bilan only). */
   const comparaison = useMemo(() => {

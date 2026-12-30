@@ -86,20 +86,20 @@ déduit des autres fournisseurs.
    concours bancaires, avec un message.
 8. **Lignes non affichées** : « Éléments extraordinaires » et « Effets des
    modifications comptables ». Vos clients en ont-ils besoin ?
+9. **Éléments extraordinaires** : les comptes 67 et 77 mélangent l’ordinaire et
+   l’extraordinaire. Raqib les montre tous dans les gains et pertes ordinaires. Faut-il
+   une ligne à part ?
+10. **Comptes 756 et 758** : dans les produits des placements. Est-ce correct ?
+11. **Résultat repris de l’année précédente** : bénéfice au compte 12110000, perte au
+   compte 12180000. Est-ce correct ?
 
 ## Présentation
 
-- Colonne de comparaison : l’exercice précédent s’il est tenu dans Raqib ; sinon, pour
-  le bilan seulement, la balance d’ouverture.
+- Colonne de comparaison : la balance de clôture importée ; sinon l’exercice précédent
+  s’il est tenu dans Raqib ; sinon, pour le bilan seulement, la balance d’ouverture.
 - Les lignes « Moins : … » et « Net » n’apparaissent que s’il y a un amortissement ou
   une provision.
 - Pas encore fait : état des flux de trésorerie, notes, choix des lignes par société.
-5. **Éléments extraordinaires** : les comptes 67 et 77 mélangent l’ordinaire et
-   l’extraordinaire. Raqib les montre tous dans les gains et pertes ordinaires. Faut-il
-   une ligne à part ?
-6. **Comptes 756 et 758** : dans les produits des placements. Est-ce correct ?
-7. **Résultat repris de l’année précédente** : bénéfice au compte 12110000, perte au
-   compte 12180000. Est-ce correct ?
 
 ## Colonne de comparaison
 

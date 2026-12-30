@@ -121,6 +121,10 @@ describe('n° de pièce', () => {
     expect(l.enregistrer({ ...a, journal: 'OD', ordre: 0 }, x2026).ordre).toBe(1);
     expect(l.numeros['2026'].utilises).toEqual({ ACH: '2', OD: '1' });
     expect(b.ordre).toBe(2);
+    // Same journal, another number: the old one is free again.
+    const c = toutes(l).find((x) => x.id === 'c')!;
+    expect(l.enregistrer({ ...c, ordre: 3 }, x2026, { impose: true }).ordre).toBe(3);
+    expect(l.numeros['2026'].utilises.ACH).toBe('3');
   });
 
   it('saves and validates in one step', () => {

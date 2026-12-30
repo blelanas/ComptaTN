@@ -30,6 +30,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Badge, ConfirmDialog, PageHeader, useToast } from '@/components/ui';
 import { useFermeture } from '@/components/useFermeture';
+import { normalize } from '@/features/plan-comptable/accounts';
 import { usePlanComptable } from '@/features/plan-comptable/store';
 import { formatDate, todayIso } from '@/features/societes/model';
 import { TiersModal } from '@/features/tiers/TiersPage';
@@ -877,6 +878,7 @@ function EcritureForm({
               ? {
                   titre: `${editing ? `N° ${editing.ordre}, modifiée` : 'Saisie en cours'} · ${draft.libelle.trim() || 'Sans libellé'}`,
                   modification: Boolean(editing),
+                  importee: Boolean(editing?.importId),
                   raisons: [
                     ...(rapide ? ['La saisie rapide n’est pas terminée : cliquez sur « Remplir les lignes ».'] : []),
                     ...(numeroPris ? [`Le n° ${draft.ordre} est déjà utilisé.`] : []),
@@ -970,6 +972,8 @@ function SaisieRapide({
   const choices = tiers.filter((t) => t.type === kind && t.actif);
   const chosen = choices.find((t) => t.id === tiersId);
   const compteTiers = chosen?.compte ?? (kind === 'client' ? COMPTES.clients : COMPTES.fournisseurs);
+  /** The label was rewritten after choosing a name in it: the account did not follow. */
+  const aVerifier = chosen && chosen.id === tiersChoisi?.id && libelle.trim() !== '' && !normalize(libelle).includes(normalize(chosen.nom)) ? chosen : null;
   const v = ventiler(montant, taux, timbre);
 
   const fill = () => {
@@ -1027,6 +1031,11 @@ function SaisieRapide({
         )}
       </div>
 
+      {aVerifier && (
+        <p role="status" className="mb-3 rounded-xl bg-warning-50 px-3 py-2 text-[13px] text-warning-600">
+          Le libellé ne contient plus « {aVerifier.nom} ». Vérifiez le {kind} choisi : {aVerifier.compte}.
+        </p>
+      )}
       <div className={clsx('grid items-end gap-3', isPayment ? 'md:grid-cols-[1fr_11rem_auto]' : 'sm:grid-cols-2 2xl:grid-cols-[1fr_10rem_auto_12rem_auto]')}>
         <Field label={kind === 'client' ? 'Client' : 'Fournisseur'}>
           <div className="flex gap-1.5">

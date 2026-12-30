@@ -293,7 +293,7 @@ export function grandLivreToCsv(comptes: CompteGrandLivre[], libelles: (numero: 
   const rows = [['Compte', 'Libellé du compte', 'Date', 'Journal', 'N° de pièce', 'N° de facture / Référence', 'Libellé', 'Débit', 'Crédit', 'Solde', 'Statut']];
   for (const c of comptes) {
     const nom = libelles(c.compte);
-    rows.push([c.compte, nom, '', '', '', '', 'Report à nouveau', '', '', soldeCsv(c.report)]);
+    rows.push([c.compte, nom, '', '', '', '', 'Report à nouveau', '', '', soldeCsv(c.report), '']);
     for (const l of c.lignes) {
       rows.push([
         c.compte,
@@ -309,7 +309,7 @@ export function grandLivreToCsv(comptes: CompteGrandLivre[], libelles: (numero: 
         l.brouillard ? 'Brouillard' : 'Validée',
       ]);
     }
-    rows.push([c.compte, nom, '', '', '', '', 'Total du compte', csvMontant(c.debit), csvMontant(c.credit), soldeCsv(c.solde)]);
+    rows.push([c.compte, nom, '', '', '', '', 'Total du compte', csvMontant(c.debit), csvMontant(c.credit), soldeCsv(c.solde), '']);
   }
   return toCsv(rows);
 }

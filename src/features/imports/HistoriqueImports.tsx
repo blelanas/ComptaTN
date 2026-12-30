@@ -75,7 +75,9 @@ export function HistoriqueImports() {
               <th className={TH}>Période</th>
               <th className={clsx(TH, 'text-right')}>Pièces</th>
               <th className={clsx(TH, 'text-right')}>Total débit</th>
-              <th className={clsx(TH, 'w-32')} />
+              <th className={clsx(TH, 'w-32')}>
+                <span className="sr-only">Actions</span>
+              </th>
             </tr>
           </thead>
           <tbody>

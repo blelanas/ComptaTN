@@ -17,6 +17,8 @@ export interface SaisieEnCours {
   raisons: string[];
   /** A saved draft with changes: discarding goes back to what was saved. */
   modification: boolean;
+  /** The saved draft comes from an import. */
+  importee: boolean;
 }
 
 /**
@@ -54,7 +56,7 @@ export function ChangementJournal({
   const pretes = controles.filter((c) => c.raisons.length === 0);
   const nbBloquees = bloquees.length + (saisie?.raisons.length ? 1 : 0);
   const nb = brouillards.length + (saisie ? 1 : 0);
-  const importees = brouillards.filter((e) => e.importId).length;
+  const importees = brouillards.filter((e) => e.importId).length + (saisie?.importee ? 1 : 0);
   const titre = (e: Ecriture) => `N° ${e.ordre} · ${formatDate(e.date)} · ${e.libelle || 'Sans libellé'}`;
 
   return (

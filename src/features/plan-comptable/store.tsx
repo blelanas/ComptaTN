@@ -163,7 +163,11 @@ export function PlanComptableProvider({ children }: { children: ReactNode }) {
       importLines: (lines) => commit((prev) => applyImport(prev, lines)),
       enregistrer: async () => {
         flush();
-        await chain.current;
+        // A save queued meanwhile counts too.
+        for (let c; c !== chain.current; ) {
+          c = chain.current;
+          await c;
+        }
         return pending.current === null;
       },
       reset: () => commit(() => referenceAccounts()),

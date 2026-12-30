@@ -42,7 +42,7 @@ export function largeurTexte(texte: string, taille: number, gras = false): numbe
   let w = 0;
   for (const c of nettoyer(texte)) {
     const base = c.normalize('NFD').codePointAt(0)!;
-    w += base >= 32 && base <= 126 ? table[base - 32] : c === '’' || c === '‘' ? (gras ? 278 : 222) : c === '—' || c === 'œ' || c === 'Œ' ? 1000 : 556;
+    w += base >= 32 && base <= 126 ? table[base - 32] : c === '’' || c === '‘' ? (gras ? 278 : 222) : c === '—' || c === 'Œ' ? 1000 : c === 'œ' ? 944 : 556;
   }
   return (w * taille) / 1000;
 }

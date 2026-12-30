@@ -148,7 +148,10 @@ function BalanceView() {
       'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     );
   const rien = result.lignes.length === 0;
-  usePageActions({ exporter: !rien && { run: exporter, titre: 'Exporter la balance pour Excel' } });
+  usePageActions({
+    ouvrir: { run: () => navigate('/app/comptabilite/grand-livre'), titre: 'Ouvrir le grand livre de tous les comptes' },
+    exporter: !rien && { run: exporter, titre: 'Exporter la balance pour Excel' },
+  });
 
   return (
     <>

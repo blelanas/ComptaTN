@@ -222,9 +222,10 @@ export const AccountPicker = forwardRef<
   // Keeps the chosen line in sight: on opening, and with the arrows.
   const clavier = useRef(false);
   useLayoutEffect(() => {
-    if (!open || !clavier.current) return;
+    // The list appears one render after opening.
+    if (!open || !clavier.current || !listRef.current) return;
     clavier.current = false;
-    listRef.current?.querySelector('[aria-selected=true]')?.scrollIntoView({ block: 'nearest' });
+    listRef.current.querySelector('[aria-selected=true]')?.scrollIntoView({ block: 'nearest' });
   }, [open, active, rect]);
   const aller = (i: number) => {
     clavier.current = true;

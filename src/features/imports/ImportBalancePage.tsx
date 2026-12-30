@@ -108,9 +108,12 @@ function ImportBalance() {
   }, [repo, company.id, annee, cible, an]);
 
   const existantes = ouverture && 'ecritures' in ouverture && ouverture.annee === annee ? ouverture.ecritures : null;
+  const journalAN = journaux.find((j) => j.type === 'an' && j.actif) ?? journaux.find((j) => j.type === 'an');
   const blocage =
     cible.statut === 'cloture'
       ? `L’exercice ${cible.annee} est clôturé.`
+      : journalAN && !journalAN.actif
+      ? `Le journal ${journalAN.code} est fermé. Rouvrez-le dans Journaux avant d’importer.`
       : existantes?.some((e) => e.statut === 'validee')
         ? `La balance d’ouverture ${cible.annee} est déjà validée : elle ne peut plus être remplacée. Corrigez par une écriture d’OD.`
         : existantes && existantes.length > 1
@@ -142,13 +145,12 @@ function ImportBalance() {
     setBusy(true);
     try {
       const le = new Date().toISOString();
-      const existant = journaux.find((j) => j.type === 'an' && j.actif) ?? journaux.find((j) => j.type === 'an');
-      const journal = existant ?? { code: 'AN', libelle: 'À-nouveaux', type: 'an' as const, contrepartie: '', actif: true };
+      const journal = journalAN ?? { code: 'AN', libelle: 'À-nouveaux', type: 'an' as const, contrepartie: '', actif: true };
       const libelleEcriture = `Balance d’ouverture ${cible.annee}`;
       const aJour = await enregistrer(
         {
           exercices: cloture.aCreer ? [cible] : [],
-          journaux: existant ? [] : [journal],
+          journaux: journalAN ? [] : [journal],
           comptes: prepare.aCreer,
           tiers: tiersDesComptes(prepare.aCreer),
         },
@@ -306,6 +308,9 @@ function ImportBalance() {
             )}
             {tropDeLignes && <Message ton="erreur">{LIGNES_MAX_AN} comptes au maximum dans une balance d’ouverture.</Message>}
             {blocage && <Message ton="erreur">{blocage}</Message>}
+            {prepare.reportFerme && (
+              <Message ton="erreur">Le résultat doit être reporté au compte {prepare.compteReport}, mais ce compte est fermé. Rouvrez-le dans le plan comptable avant d’importer.</Message>
+            )}
             {prepare.compteReport && (
               <Message ton="info">
                 Votre fichier contient les charges et les produits. Le {prepare.resultat > 0 ? 'bénéfice' : 'résultat (perte)'} de {formatMontant(Math.abs(prepare.resultat))} TND est reporté au compte {prepare.compteReport}, et les
