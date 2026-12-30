@@ -99,8 +99,11 @@ service cloud.firestore {
       allow delete: if signedIn() && (resource.data.ownerId == request.auth.uid || isSuperAdmin());
 
       // Company data (chart of accounts, entries…): members and the super admin.
+      // The company must exist: a late save never brings back data of a deleted one.
       match /data/{docId} {
-        allow read, write: if isMember(companyId) || isSuperAdmin();
+        allow read, delete: if isMember(companyId) || isSuperAdmin();
+        allow create, update: if isMember(companyId)
+          || (isSuperAdmin() && exists(/databases/$(database)/documents/companies/$(companyId)));
       }
     }
 

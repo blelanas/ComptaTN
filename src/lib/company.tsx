@@ -100,7 +100,7 @@ export function CompanyProvider({ children, onboarding }: { children: ReactNode;
 
   const choisir = useCallback(
     (id: string) => {
-      ecrireVisite(null);
+      ecrireVisite(user.uid, null);
       setVisite(null);
       setSelectedId(id);
       writePref(companyPrefKey(user.uid), id);
@@ -111,7 +111,7 @@ export function CompanyProvider({ children, onboarding }: { children: ReactNode;
   const reload = useCallback(async () => {
     setLoad({ status: 'loading' });
     try {
-      const demandee = lireVisite();
+      const demandee = lireVisite(user.uid);
       const [list, invites] = await Promise.all([repo.listCompanies(), repo.listMyInvitations().catch(() => [])]);
       if (demandee && list.some((c) => c.id === demandee)) {
         // Already a member: the company opens normally.
@@ -122,7 +122,7 @@ export function CompanyProvider({ children, onboarding }: { children: ReactNode;
           if ((e as { code?: string }).code === 'permission-denied') return null;
           throw e;
         });
-        if (!visitee) ecrireVisite(null);
+        if (!visitee) ecrireVisite(user.uid, null);
         setVisite(visitee);
       } else setVisite(null);
       setCompanies(list);
@@ -131,7 +131,7 @@ export function CompanyProvider({ children, onboarding }: { children: ReactNode;
     } catch (e) {
       setLoad({ status: 'error', message: errorMessage(e) });
     }
-  }, [repo, choisir]);
+  }, [repo, choisir, user.uid]);
 
   useEffect(() => {
     void reload();
@@ -233,7 +233,7 @@ export function CompanyProvider({ children, onboarding }: { children: ReactNode;
         setCompanies(rest);
         if (enVisite) {
           // Back to the user's own company.
-          ecrireVisite(null);
+          ecrireVisite(user.uid, null);
           setVisite(null);
         } else if (rest[0]) {
           choisir(rest[0].id);

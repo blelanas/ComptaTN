@@ -72,10 +72,10 @@ function AdminConsole() {
   }, [load]);
 
   // Back on this page: the company being visited is left.
-  useEffect(() => ecrireVisite(null), []);
+  useEffect(() => ecrireVisite(user.uid, null), [user.uid]);
 
   const ouvrir = (c: AdminCompany) => {
-    ecrireVisite(c.id);
+    ecrireVisite(user.uid, c.id);
     navigate('/app');
   };
 

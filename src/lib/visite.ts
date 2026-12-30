@@ -8,18 +8,22 @@ const KEY = 'raqib.visite';
 /** Used when the browser blocks storage: the visit then lasts until the page is reloaded. */
 let memoire: string | null = null;
 
-export function lireVisite(): string | null {
+/** Company visited by this user in this tab. Another account signing in here does not inherit it. */
+export function lireVisite(uid: string): string | null {
+  let valeur = memoire;
   try {
-    return sessionStorage.getItem(KEY) ?? memoire;
+    valeur = sessionStorage.getItem(KEY) ?? memoire;
   } catch {
-    return memoire;
+    // Storage blocked: `memoire` is enough.
   }
+  const prefixe = `${uid}/`;
+  return valeur?.startsWith(prefixe) ? valeur.slice(prefixe.length) : null;
 }
 
-export function ecrireVisite(companyId: string | null) {
-  memoire = companyId;
+export function ecrireVisite(uid: string, companyId: string | null) {
+  memoire = companyId && `${uid}/${companyId}`;
   try {
-    if (companyId) sessionStorage.setItem(KEY, companyId);
+    if (memoire) sessionStorage.setItem(KEY, memoire);
     else sessionStorage.removeItem(KEY);
   } catch {
     // Storage blocked: `memoire` is enough.

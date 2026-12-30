@@ -136,7 +136,8 @@ function DangerZone() {
   const toast = useToast();
   const [dialog, setDialog] = useState<'vider' | 'supprimer' | null>(null);
   if (!isOwner) return null;
-  const autres = companies.length - 1;
+  // A visited company is not one of the admin's own.
+  const autres = companies.filter((c) => c.id !== company.id).length;
 
   return (
     <section className="card mt-6 max-w-3xl border-danger-600/30 p-6">
