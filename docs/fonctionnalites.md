@@ -80,6 +80,7 @@ Statut : ✅ fait · 🟡 partiel · ⬜ à faire
 | SA-09 | Import de journaux (achats, ventes, banque, caisse, OD) depuis Excel ou CSV : une ligne par compte ou par facture, un ou plusieurs exercices, modèles Excel, aperçu des erreurs et des doublons, arrivée en brouillard, annulation d’un import entier | MVP | ✅ |
 | SA-10 | Libellé : fournisseurs et clients proposés pendant la frappe, compte rempli, création sur place | MVP | ✅ |
 | SA-11 | Changement de journal seulement après validation des écritures du journal et du mois | MVP | ✅ |
+| SA-12 | Saisies par mois : une ligne par journal et par mois (pièces, brouillards, totaux), avec « Saisir » et « Valider » ; « Nouvelle saisie » choisit le journal et le mois | MVP | ✅ |
 
 ## 4. Consultation et révision
 

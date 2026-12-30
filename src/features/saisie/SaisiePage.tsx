@@ -66,6 +66,7 @@ import {
 } from './ecritures';
 import { ChangementJournal, raisons } from './ChangementJournal';
 import { LibelleTiers, typesDeTiers } from './LibelleTiers';
+import { ListeFolios, NouvelleSaisie } from './ListeFolios';
 import { JournalCode, JournalModal, type JournalModalState } from './JournauxPage';
 import { JOURNAL_TYPES, type Journal, type JournalType } from './journaux';
 import { MontantInput } from './MontantInput';
@@ -150,7 +151,7 @@ function SaisieView() {
   if (!journal) {
     return (
       <>
-        <ChoixJournal actifs={actifs} ecritures={ecritures} mois={moisCourant} onModal={setModal} />
+        <ChoixJournal actifs={actifs} ecritures={ecritures} mois={moisCourant} lesMois={mois} ouvert={exercice.statut !== 'cloture'} onModal={setModal} />
         <JournalModal state={modal} onClose={() => setModal(null)} />
       </>
     );
@@ -237,18 +238,25 @@ function BoutonImporter() {
   );
 }
 
-/** First screen of the page: one card per journal, nothing else. */
+/** First screen of the page: one card per journal, then the months already started. */
 function ChoixJournal({
   actifs,
   ecritures,
   mois,
+  lesMois,
+  ouvert,
   onModal,
 }: {
   actifs: Journal[];
   ecritures: Ecriture[];
   mois: string;
+  /** Months of the exercice. */
+  lesMois: string[];
+  /** The exercice is not closed. */
+  ouvert: boolean;
   onModal: (state: JournalModalState) => void;
 }) {
+  const [nouvelle, setNouvelle] = useState(false);
   const duMois = ecritures.filter((e) => moisDe(e.date) === mois);
   const activite = (code: string) => {
     const pieces = duMois.filter((e) => e.journal === code);
@@ -258,7 +266,18 @@ function ChoixJournal({
   };
   return (
     <>
-      <PageHeader title="Saisie de journaux" description={`Choisissez un journal. ${moisLabel(mois)}.`} actions={<BoutonImporter />} />
+      <PageHeader title="Saisie de journaux" description={`Choisissez un journal. ${moisLabel(mois)}.`}
+        actions={
+          <>
+            <BoutonImporter />
+            {ouvert && (
+              <button type="button" className="btn btn-primary" onClick={() => setNouvelle(true)}>
+                <Plus className="size-4" /> Nouvelle saisie
+              </button>
+            )}
+          </>
+        }
+      />
       <ul className="grid gap-3.5 sm:grid-cols-2 2xl:grid-cols-3">
         {actifs.map((j) => {
           const Icone = JOURNAL_ICONE[j.type];
@@ -308,6 +327,8 @@ function ChoixJournal({
           </button>
         </li>
       </ul>
+      <ListeFolios lien={lienJournal} />
+      {nouvelle && <NouvelleSaisie actifs={actifs} lesMois={lesMois} moisInitial={mois} lien={lienJournal} onClose={() => setNouvelle(false)} />}
     </>
   );
 }
