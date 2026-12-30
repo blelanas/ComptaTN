@@ -267,7 +267,8 @@ export const AccountPicker = forwardRef<
           setOpen(true);
           setTape(false);
           setLimite(LOT_LIGNES);
-          aller(Math.max(0, options.findIndex((o) => o.numero === value)));
+          // A closed or unknown account is not in the list: no line is active, Enter must not replace it.
+          aller(value ? options.findIndex((o) => o.numero === value) : 0);
         }}
         onChange={(e) => {
           setText(e.target.value);

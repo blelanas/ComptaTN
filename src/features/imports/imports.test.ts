@@ -6,8 +6,8 @@ import { exerciceCalendaire, exercicePourDate, makeExercice } from '@/features/s
 import type { Tiers } from '@/features/tiers/model';
 import type { CelluleLue } from '@/lib/tableur';
 import { CREER, lireBalance, preparerOuverture } from './balance';
-import { CHAMPS_BALANCE, colonnesManquantes, trouverDisposition, trouverEntetes } from './colonnes';
-import { choixInitial, lirePieces, montantsFacture, resoudre, type Choix, type Contexte } from './journaux';
+import { CHAMPS_BALANCE, colonnesManquantes, trouverColonnesBalance, trouverDisposition, trouverEntetes } from './colonnes';
+import { aCreerPour, choixInitial, lirePieces, montantsFacture, resoudre, type Choix, type Contexte } from './journaux';
 import { lireCompte, lireDate, lireMontant, lireTaux } from './valeurs';
 
 const compte = (numero: string, libelle = numero, actif = true): Account => ({ numero, libelle, actif, origine: 'perso' });
@@ -217,7 +217,7 @@ describe('journals, one line per account', () => {
   it('creates or replaces what is unknown once decided', () => {
     const f: CelluleLue[][] = [['Journal', 'Date', 'Compte', 'Intitulé', 'Débit', 'Crédit'], ['BQ2', '2026-01-02', '62700009', 'Frais divers', 10, ''], ['BQ2', '2026-01-02', '53200000', 'Banque', '', 10]];
     expect(importer(f).pieces[0].statut).toBe('erreur');
-    const r = importer(f, { comptes: { '62700009': CREER }, journaux: { BQ2: '+banque' } });
+    const r = importer(f, { comptes: { '62700009': CREER }, journaux: { BQ2: '+banque' }, tresoreries: { BQ2: '53200000' } });
     expect(r.pieces[0].statut).toBe('valide');
     expect(r.aCreer).toMatchObject({ comptes: [{ numero: '62700009', libelle: 'Frais divers' }], journaux: [{ code: 'BQ2', type: 'banque', contrepartie: '53200000' }] });
     const s = importer(f, { comptes: { '62700009': '60700000' }, journaux: { BQ2: 'OD' } });
@@ -320,5 +320,96 @@ describe('bank and cash, one line per payment', () => {
       [['53200000', 500_000, 0], ['41100001', 0, 500_000]],
       [['62700000', 5000, 0], ['53200000', 0, 5000]],
     ]);
+  });
+});
+
+describe('found by the review', () => {
+  it('takes the signed closing balance, not the movements beside it', () => {
+    const rows: CelluleLue[][] = [
+      ['Compte', 'Libellé', 'Report', 'Débit', 'Crédit', 'Solde'],
+      ['53200000', 'Banque', 40000, 10000, 0, 50000],
+      ['10130000', 'Capital', -40000, 0, 10000, -50000],
+    ];
+    const { ligne, colonnes } = trouverColonnesBalance(rows);
+    expect(colonnes).toEqual({ compte: 0, libelle: 1, solde: 5 });
+    expect(lireBalance(rows, ligne + 1, colonnes).lignes.map((l) => l.solde)).toEqual([50_000_000, -50_000_000]);
+    // Without a sign, « Solde » cannot tell debit from credit.
+    const sansSigne = rows.map((l, i) => (i ? l.map((c) => (typeof c === 'number' ? Math.abs(c) : c)) : l));
+    expect(trouverColonnesBalance(sansSigne).colonnes).toEqual({ compte: 0, libelle: 1, debit: 3, credit: 4 });
+  });
+
+  it('reads C and D as on a bank statement for payments', () => {
+    const r = importer([['Date', 'Libellé', 'Client', 'Montant', 'Sens', 'Encaissement prévu'], ['05/03/2026', 'Virement', 'Client Exemple', 500, 'C'], ['06/03/2026', 'Frais', 'Papeterie du Lac', 20, 'D']].map((l) => l.slice(0, 5)), { journalParDefaut: 'BQ' });
+    expect(r.disposition).toBe('tresorerie');
+    expect(r.pieces.map((p) => lignes(p)[0].slice(1))).toEqual([[500_000, 0], [20_000, 0]]);
+    expect(r.pieces.map((p) => lignes(p)[0][0])).toEqual(['53200000', '40100001']);
+  });
+
+  it('puts the replacement of a missing TVA account on the line', () => {
+    const r = importer(
+      [['Date', 'Fournisseur', 'HT', 'Taux de TVA'], ['05/03/2026', 'Papeterie du Lac', 100, 19]],
+      { journalParDefaut: 'ACH', comptes: { [COMPTES.tvaDeductible]: '43660000' } },
+      { accounts: [...accounts.filter((a) => a.numero !== COMPTES.tvaDeductible), compte('43660000')] },
+    );
+    expect(r.pieces[0].statut).toBe('valide');
+    expect(lignes(r.pieces[0]).map((l) => l[0])).toEqual(['60700000', '43660000', '40100001']);
+  });
+
+  it('never posts an invoice on a tiers of the other kind, but accepts a refund', () => {
+    const facture = importer([['Date', 'Fournisseur', 'HT', 'Taux de TVA'], ['05/03/2026', 'Client Exemple', 100, 19]], { journalParDefaut: 'ACH' });
+    expect(facture.pieces[0].statut).toBe('erreur');
+    expect(facture.tiers.map((t) => [t.type, t.nom])).toEqual([['fournisseur', 'Client Exemple']]);
+    const retour = importer([['Date', 'Libellé', 'Client', 'Entrée', 'Sortie'], ['05/03/2026', 'Remboursement', 'Client Exemple', '', 50]], { journalParDefaut: 'BQ' });
+    expect(lignes(retour.pieces[0]).map((l) => l[0])).toEqual(['41100001', '53200000']);
+  });
+
+  const releve = (...rows: CelluleLue[][]): CelluleLue[][] => [['Journal', 'Date', 'Libellé', 'Client', 'Entrée', 'Sortie'], ...rows];
+
+  it('asks about a second bank instead of merging it, and about its account', () => {
+    const rows = releve(['BQ', '05/03/2026', 'Virement', 'Client Exemple', 500, ''], ['BQ2', '05/03/2026', 'Virement', 'Client Exemple', 700, '']);
+    const r = importer(rows);
+    expect(r.journaux.map((j) => j.nom)).toEqual(['BQ2']);
+    expect(r.pieces.map((p) => p.statut)).toEqual(['valide', 'erreur']);
+    // Alone, another name of the bank journal is still recognised.
+    expect(importer(releve(rows[2])).pieces[0].draft.journal).toBe('BQ');
+
+    const sansCompte = importer(rows, { journaux: { BQ2: '+banque' } });
+    expect(sansCompte.pieces[1].erreurs).toEqual(['Choisissez le compte de banque du journal BQ2.']);
+    const cree = importer(rows, { journaux: { BQ2: '+banque' }, tresoreries: { BQ2: '53200009' }, comptes: { '53200009': CREER } });
+    expect(cree.pieces[1].statut).toBe('valide');
+    expect(lignes(cree.pieces[1])[0]).toEqual(['53200009', 700_000, 0]);
+    const besoins = aCreerPour(cree, cree.pieces);
+    expect(besoins.journaux.map((j) => [j.code, j.contrepartie])).toEqual([['BQ2', '53200009']]);
+    expect(besoins.comptes.map((c) => c.numero)).toEqual(['53200009']);
+  });
+
+  it('refuses a closed treasury account', () => {
+    const r = importer(releve(['BQ', '05/03/2026', 'Virement', 'Client Exemple', 500, '']), {}, { accounts: accounts.map((a) => (a.numero === '53200000' ? { ...a, actif: false } : a)) });
+    expect(r.pieces[0].erreurs).toEqual(['Compte fermé : 53200000.']);
+  });
+
+  it('leaves the balance rows of a statement out, not a payment that mentions one', () => {
+    const r = importer(
+      releve(
+        ['BQ', '01/01/2026', 'SOLDE INITIAL', '', 5000, ''],
+        ['BQ', '31/01/2026', 'Nouveau solde', '', 5200, ''],
+        ['BQ', '31/01/2026', 'Solde au 31/01/2026', '', 5200, ''],
+        ['BQ', '10/01/2026', 'Solde facture 12', '', 200, ''],
+        ['BQ', '11/01/2026', 'Solde initial du chantier', 'Client Exemple', 300, ''],
+      ),
+      { compteTresorerie: '60700000' },
+    );
+    expect(r.pieces.map((p) => p.draft.libelle)).toEqual(['Solde facture 12', 'Solde initial du chantier']);
+  });
+
+  it('reports every piece without a date', () => {
+    const r = importer([
+      ['Journal', 'Date', 'N° pièce', 'Compte', 'Débit', 'Crédit'],
+      ['OD', '32/01/2026', 1, '60700000', 10, 0],
+      ['OD', '', 1, '53200000', 0, 10],
+      ['OD', '', 2, '60700000', 20, 0],
+      ['OD', '', 2, '53200000', 0, 20],
+    ]);
+    expect(r.pieces.map((p) => p.erreurs)).toEqual([['Date invalide : « 32/01/2026 ».'], ['Date manquante.']]);
   });
 });

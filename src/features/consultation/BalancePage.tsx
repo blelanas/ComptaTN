@@ -105,10 +105,10 @@ function BalanceView() {
       <td className={clsx('border-b border-line/60 px-3 py-2', kind === 'compte' ? 'font-mono text-[13px] font-semibold' : 'whitespace-nowrap text-[12.5px] uppercase tracking-wide text-muted')}>
         {kind === 'compte' ? l.compte : kind === 'classe' ? `Total classe ${l.compte}` : filtree ? 'Total affiché' : 'Total général'}
       </td>
-      <td className={clsx('max-w-[20rem] border-b border-line/60 px-3', kind === 'compte' && detail ? 'py-0.5' : 'truncate py-2')}>
+      <td className={clsx('max-w-[20rem] border-b border-line/60 px-3 print:max-w-none print:whitespace-normal', kind === 'compte' && detail ? 'py-0.5' : 'truncate py-2')}>
         {kind === 'compte' && detail ? (
           <span className="flex items-center gap-1">
-            <span className="min-w-0 flex-1 truncate">{l.libelle}</span>
+            <span className="min-w-0 flex-1 truncate print:whitespace-normal">{l.libelle}</span>
             <button
               type="button"
               className="-mr-2 grid size-8 shrink-0 place-items-center rounded-lg text-muted hover:bg-brand-100 hover:text-brand-800 print:hidden"

@@ -3,7 +3,6 @@ import { useCallback } from 'react';
 import type { ImportLine } from '@/features/plan-comptable/accounts';
 import { usePlanComptable } from '@/features/plan-comptable/store';
 import type { Journal } from '@/features/saisie/journaux';
-import type { Ecriture } from '@/features/saisie/ecritures';
 import type { LotImport } from '@/features/saisie/stockage';
 import { useCompta } from '@/features/saisie/store';
 import { sortExercices, type Exercice } from '@/features/societes/model';
@@ -26,6 +25,9 @@ export function tiersDesComptes(comptes: ACreer['comptes']): ACreer['tiers'] {
   });
 }
 
+export const A_RECHARGER = 'mais l’affichage n’a pas pu être mis à jour. Rechargez la page.';
+
+/** Resolves once everything is saved: false when only the refresh of the screen failed. */
 export function useEnregistrerImport() {
   const { company, exercice, updateCompany } = useCompany();
   const { repo } = useCurrentUser();
@@ -33,7 +35,7 @@ export function useEnregistrerImport() {
   const compta = useCompta();
 
   return useCallback(
-    async (aCreer: ACreer, lot: LotImport): Promise<Ecriture[]> => {
+    async (aCreer: ACreer, lot: LotImport): Promise<boolean> => {
       const nouveaux = aCreer.exercices.filter((x) => !company.exercices.some((e) => e.debut === x.debut));
       const exercices = sortExercices([...company.exercices, ...nouveaux]);
       if (nouveaux.length) await updateCompany({ exercices });
@@ -56,9 +58,13 @@ export function useEnregistrerImport() {
 
       const { du, au } = lot.record;
       const concernes = exercices.filter((x) => x.debut <= au && x.fin >= du);
-      const ecritures = await repo.importer(company.id, concernes, lot);
-      if (concernes.some((x) => x.annee === exercice.annee)) await compta.recharger();
-      return ecritures;
+      await repo.importer(company.id, concernes, lot);
+      if (!concernes.some((x) => x.annee === exercice.annee)) return true;
+      // Saved from here on: a failed reload is not a failed import.
+      return compta.recharger().then(
+        () => true,
+        () => false,
+      );
     },
     [company, exercice, updateCompany, repo, plan, compta],
   );

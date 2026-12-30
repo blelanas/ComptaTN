@@ -18,7 +18,7 @@ import { formatMontant } from '@/lib/money';
 import { useCurrentUser } from '@/lib/session';
 import { CHAMPS_JOURNAL, colonnesManquantes, trouverDisposition, trouverEntetes, type ChampJournal, type Colonnes, type Disposition } from './colonnes';
 import { Chiffre, ChoisirColonnes, ChoisirFichier, Etapes, Message, Pied, pluriel, type Fichier } from './commun';
-import { tiersDesComptes, useEnregistrerImport } from './enregistrer';
+import { tiersDesComptes, useEnregistrerImport, A_RECHARGER } from './enregistrer';
 import { HistoriqueImports } from './HistoriqueImports';
 import { aCreerPour, choixInitial, CREER, lirePieces, resoudre, type Choix, type PieceImport } from './journaux';
 import { telechargerModele } from './modeles';
@@ -141,7 +141,7 @@ function ImportJournaux() {
       const besoins = aCreerPour(r, choisies);
       const dates = choisies.map((p) => p.draft.date).sort();
       const annees = [...new Set(choisies.map((p) => p.annee!))].sort();
-      await enregistrer(
+      const aJour = await enregistrer(
         { exercices: nouveaux.filter((x) => annees.includes(x.annee)), journaux: besoins.journaux, comptes: besoins.comptes, tiers: [...besoins.tiers, ...tiersDesComptes(besoins.comptes)] },
         {
           ecritures: choisies.map((p) => ({
@@ -170,6 +170,7 @@ function ImportJournaux() {
           },
         },
       );
+      if (!aJour) toast(`L’import est enregistré, ${A_RECHARGER}`, 'danger');
       setFait({ nombre: choisies.length, debit: totalDebit, annees, du: dates[0] });
       setEtape(3);
     } catch (e) {
@@ -366,6 +367,7 @@ function ImportJournaux() {
 
 const ACHATS = ['6', '2'];
 const VENTES = ['7'];
+const TRESORERIE = { banque: ['53'], caisse: ['54'] };
 
 function CompteParDefaut({ label, value, onChange, prefixes }: { label: string; value: string; onChange: (v: string) => void; prefixes?: string[] }) {
   const libelle = useLibelles();
@@ -411,7 +413,7 @@ function ACompleter({
 }) {
   const { accounts } = usePlanComptable();
   const { journaux, tiers } = useCompta();
-  const poser = (groupe: 'journaux' | 'comptes' | 'tiers', cle: string, valeur: string) => {
+  const poser = (groupe: 'journaux' | 'tresoreries' | 'comptes' | 'tiers', cle: string, valeur: string) => {
     const next = { ...choix[groupe] };
     if (valeur) next[cle] = valeur;
     else delete next[cle];
@@ -468,6 +470,7 @@ function ACompleter({
               <span>
                 <strong className="font-mono">{j.nom}</strong> <span className="text-muted">· {pluriel(j.pieces, 'pièce')}</span>
               </span>
+              <span className="flex flex-wrap items-center gap-2">
               <select className="input w-72" aria-label={`Journal à utiliser pour ${j.nom}`} value={choix.journaux[j.nom] ?? ''} onChange={(e) => poser('journaux', j.nom, e.target.value)}>
                 <option value="">Choisir…</option>
                 <optgroup label="Utiliser un journal existant">
@@ -487,6 +490,20 @@ function ACompleter({
                   ))}
                 </optgroup>
               </select>
+              {(['banque', 'caisse'] as const)
+                .filter((t) => choix.journaux[j.nom] === `${CREER}${t}`)
+                .map((t) => (
+                  <AccountPicker
+                    key={t}
+                    value={choix.tresoreries[j.nom] ?? ''}
+                    prefixes={TRESORERIE[t]}
+                    ariaLabel={`Compte de ${t} du journal ${j.code}`}
+                    placeholder={`Compte de ${t}`}
+                    className="w-48"
+                    onChange={(n) => poser('tresoreries', j.nom, n)}
+                  />
+                ))}
+              </span>
             </li>
           ))}
         </Bloc>

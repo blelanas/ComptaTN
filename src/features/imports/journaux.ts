@@ -99,6 +99,9 @@ export function montantsFacture(l: { ht: Millimes | null; tva: Millimes | null; 
   return { ht, tva, timbre: timbre ?? 0 };
 }
 
+/** « Solde initial », « Ancien solde », « Report »: the balance printed on a statement, not a payment. */
+const SOLDE_RELEVE = /^((ancien|nouveau) solde|solde( (initial|final|precedent|anterieur|crediteur|debiteur|reporte|au|en|a (nouveau|reporter)|d ouverture|de (debut|fin|depart|cloture))\b.*)?$|report( (a nouveau|du solde|solde))?$|a reporter$)/;
+
 const vide = (row: CelluleLue[]) => row.every((c) => texteDe(c) === '');
 
 /** @param debut index of the first row after the headers. */
@@ -122,7 +125,9 @@ export function lirePieces(rows: CelluleLue[][], debut: number, disposition: Dis
     if (c[plus] !== undefined || c[moins] !== undefined) return (montant(row, plus, erreurs) ?? 0) - (montant(row, moins, erreurs) ?? 0);
     const m = montant(row, 'montant', erreurs) ?? 0;
     const sens = normalize(texte(row, 'sens'));
-    return /^(c|s|-|dep|dec|pay)/.test(sens) ? -Math.abs(m) : sens ? Math.abs(m) : m;
+    // On a bank statement, « crédit » is money received; in a journal, C is the credit side.
+    const negatif = disposition === 'tresorerie' ? /^(d(?!epot)|s|-|pay)/ : /^(c|-)/;
+    return negatif.test(sens) ? -Math.abs(m) : sens ? Math.abs(m) : m;
   };
 
   const out: PieceLue[] = [];
@@ -233,6 +238,7 @@ export function lirePieces(rows: CelluleLue[][], debut: number, disposition: Dis
     if (!texte(row, 'date') && !tiers && !compte) continue;
     // Opening and closing balances of a bank statement.
     if (recu === 0 && /solde|report/i.test(`${base.libelle} ${tiers}`)) continue;
+    if (!tiers && !compte && SOLDE_RELEVE.test(normalize(base.libelle))) continue;
     base.date = datee(row, erreurs);
     if (recu === 0 && erreurs.length === 0) erreurs.push('Montant manquant.');
     out.push({ ...base, contenu: { type: 'tresorerie', tiers, compte, intitule: nom, montant: recu } });
@@ -259,6 +265,8 @@ export interface Choix {
   journalParDefaut: string;
   /** Journal of the file → code in Raqib, or « +type » to create it. */
   journaux: Record<string, string>;
+  /** Treasury account of a banque or caisse journal to create. */
+  tresoreries: Record<string, string>;
   /** Unknown account → existing account, or « + » to create it. */
   comptes: Record<string, string>;
   /** Unknown name → id of a tiers, or « + » to create it. */
@@ -272,6 +280,7 @@ export interface Choix {
 export const choixInitial = (journalParDefaut = ''): Choix => ({
   journalParDefaut,
   journaux: {},
+  tresoreries: {},
   comptes: {},
   tiers: {},
   compteAchats: COMPTES.achats,
@@ -339,6 +348,7 @@ const TYPES_PAR_NOM: [RegExp, JournalType][] = [
   [/NOUVEAU|^AN\d*$|^RAN$|OUVERT|REPORT/, 'an'],
 ];
 const LIBELLES_TYPE: Record<JournalType, string> = { achats: 'Achats', ventes: 'Ventes', banque: 'Banque', caisse: 'Caisse', od: 'Opérations diverses', an: 'À-nouveaux' };
+export const estTresorerie = (type: JournalType | undefined): boolean => type === 'banque' || type === 'caisse';
 export const typeDeJournal = (nom: string): JournalType => TYPES_PAR_NOM.find(([re]) => re.test(normalizeJournalCode(nom)))?.[1] ?? 'od';
 
 const couper = (s: string, max: number) => (s.length > max ? `${s.slice(0, max - 1).trimEnd()}…` : s);
@@ -368,6 +378,14 @@ export function resoudre(lues: PieceLue[], ctx: Contexte, choix: Choix): Resolut
     return String(n);
   };
 
+  // « BQ » and « BQ2 » in one file are two journals: never merged without asking.
+  const codesParType = new Map<JournalType, Set<string>>();
+  for (const { journal } of lues) {
+    if (!journal) continue;
+    const type = typeDeJournal(journal);
+    codesParType.set(type, (codesParType.get(type) ?? new Set()).add(normalizeJournalCode(journal)));
+  }
+
   const journalDe = (nom: string, erreurs: string[]): Journal | undefined => {
     const code = nom ? '' : choix.journalParDefaut;
     if (!nom && !code) {
@@ -384,7 +402,7 @@ export function resoudre(lues: PieceLue[], ctx: Contexte, choix: Choix): Resolut
       const type = voulu?.startsWith(CREER) ? (voulu.slice(1) as JournalType) : typeDeJournal(cle);
       // « ACHATS » or « BNQ » when there is exactly one journal of that kind.
       const memeType = ctx.journaux.filter((j) => j.type === type && j.actif);
-      if (!voulu && memeType.length === 1 && type !== 'od') journal = memeType[0];
+      if (!voulu && memeType.length === 1 && type !== 'od' && (codesParType.get(type)?.size ?? 0) <= 1) journal = memeType[0];
       else {
         let propose = normal.slice(0, JOURNAL_CODE_MAX);
         if (propose.length < 2) propose = `${propose}J`.padStart(2, 'J');
@@ -399,7 +417,7 @@ export function resoudre(lues: PieceLue[], ctx: Contexte, choix: Choix): Resolut
           erreurs.push(`Journal inconnu : « ${cle} ».`);
           return undefined;
         }
-        const contrepartie = ctx.journaux.find((j) => j.type === type)?.contrepartie ?? '';
+        const contrepartie = estTresorerie(type) ? (choix.tresoreries[cle] ?? '') : '';
         journal = { code: inconnu.code, libelle: couper(cle.length > 5 ? cle : `${LIBELLES_TYPE[type]} ${cle}`, 60), type, contrepartie, actif: true };
         nouveauxJournaux.set(inconnu.code, journal);
       }
@@ -438,12 +456,13 @@ export function resoudre(lues: PieceLue[], ctx: Contexte, choix: Choix): Resolut
     return numero;
   };
 
-  const tiersDe = (nom: string, matricule: string, type: TiersType, erreurs: string[], vus: Set<string>): string => {
+  /** @param autreType a payment may also come from a supplier or go to a customer (refund); an invoice may not. */
+  const tiersDe = (nom: string, matricule: string, type: TiersType, erreurs: string[], vus: Set<string>, autreType = false): string => {
     const propre = nom.trim();
     const mf = matricule ? normalizeMatricule(matricule) : '';
     const candidats = [...(tiersParNom.get(normalize(propre)) ?? []), ...(mf ? ctx.tiers.filter((t) => normalizeMatricule(t.matriculeFiscal) === mf) : [])];
-    // A supplier may also be a customer: the kind expected by the journal first.
-    const trouve = candidats.find((t) => t.type === type && t.actif) ?? candidats.find((t) => t.actif);
+    // The kind expected by the journal first.
+    const trouve = candidats.find((t) => t.type === type && t.actif) ?? (autreType ? candidats.find((t) => t.actif) : undefined);
     if (trouve) return trouve.compte;
     if (/^\d{3,8}$/.test(propre.replace(/\s/g, ''))) return compteDe(propre.replace(/\s/g, ''), '', erreurs, vus);
     if (!propre) {
@@ -469,6 +488,18 @@ export function resoudre(lues: PieceLue[], ctx: Contexte, choix: Choix): Resolut
     const erreurs = [...p.erreurs];
     const vus = new Set<string>();
     const journal = journalDe(p.journal, erreurs);
+    let compteJournal = '';
+    if (journal && estTresorerie(journal.type)) {
+      const nouveau = nouveauxJournaux.has(journal.code);
+      if (!journal.contrepartie) {
+        if (nouveau) erreurs.push(`Choisissez le compte de ${journal.type} du journal ${journal.code}.`);
+        else if (p.contenu.type === 'tresorerie') erreurs.push(`Le journal ${journal.code} n’a pas de compte de trésorerie : ajoutez-le dans Journaux.`);
+      } else if (nouveau || p.contenu.type === 'tresorerie') {
+        compteJournal = compteDe(journal.contrepartie, journal.libelle, erreurs, vus);
+        if (nouveau) journal.contrepartie = compteJournal;
+      }
+    }
+    if (!p.date && !erreurs.some((e) => e.startsWith('Date '))) erreurs.push('Date manquante.');
     const exercice = p.date ? exerciceDe(p.date, ctx.exercices) : undefined;
     if (exercice?.statut === 'cloture') erreurs.push(`L’exercice ${exercice.annee} est clôturé.`);
     if (p.date && !exercice) {
@@ -513,19 +544,18 @@ export function resoudre(lues: PieceLue[], ctx: Contexte, choix: Choix): Resolut
       }));
       const somme = (k: 'tva' | 'timbre') => contenu.bases.reduce((s, b) => s + b[k], 0);
       lignes = lignesFacture({ ventes, compteTiers, bases, tva: somme('tva'), timbre: somme('timbre'), libelle });
-      for (const l of lignes) if (l.compte && !bases.some((b) => b.compte === l.compte) && l.compte !== compteTiers) compteDe(l.compte, '', erreurs, vus);
+      // TVA and timbre accounts: they may be missing from the plan too.
+      lignes = lignes.map((l) => (l.compte && !bases.some((b) => b.compte === l.compte) && l.compte !== compteTiers ? { ...l, compte: compteDe(l.compte, '', erreurs, vus) } : l));
     } else {
-      const caisse = journal?.type === 'banque' || journal?.type === 'caisse';
-      if (journal && !caisse) erreurs.push(`Le journal ${journal.code} n’est ni un journal de banque ni un journal de caisse.`);
-      else if (journal && !journal.contrepartie) erreurs.push(`Le journal ${journal.code} n’a pas de compte de trésorerie : ajoutez-le dans Journaux.`);
+      if (journal && !estTresorerie(journal.type)) erreurs.push(`Le journal ${journal.code} n’est ni un journal de banque ni un journal de caisse.`);
       const recu = contenu.montant > 0;
       let compte = '';
       if (contenu.compte && !(tiers && estTiersGenerique(contenu.compte))) compte = compteDe(contenu.compte, contenu.intitule || tiers, erreurs, vus);
-      else if (tiers) compte = tiersDe(tiers, p.matricule, recu ? 'client' : 'fournisseur', erreurs, vus);
+      else if (tiers) compte = tiersDe(tiers, p.matricule, recu ? 'client' : 'fournisseur', erreurs, vus, true);
       else if (choix.compteTresorerie) compte = compteDe(choix.compteTresorerie, '', erreurs, vus);
       else erreurs.push('Indiquez le tiers ou le compte de cette ligne.');
       const m = Math.abs(contenu.montant);
-      const banque = { compte: journal?.contrepartie ?? '', libelle };
+      const banque = { compte: compteJournal, libelle };
       const autre = { compte, libelle };
       lignes = recu
         ? [{ ...banque, debit: m, credit: 0 }, { ...autre, debit: 0, credit: m }]
@@ -642,11 +672,12 @@ function garderNumeros(pieces: PieceImport[], ctx: Contexte) {
 
 /** Only what the chosen pieces really use is created. */
 export function aCreerPour(r: Resolution, pieces: PieceImport[]): Resolution['aCreer'] {
-  const comptes = new Set(pieces.flatMap((p) => p.draft.lignes.map((l) => l.compte)));
-  const journaux = new Set(pieces.map((p) => p.draft.journal));
+  const codes = new Set(pieces.map((p) => p.draft.journal));
+  const journaux = r.aCreer.journaux.filter((j) => codes.has(j.code));
+  const comptes = new Set([...pieces.flatMap((p) => p.draft.lignes.map((l) => l.compte)), ...journaux.map((j) => j.contrepartie)]);
   return {
     comptes: r.aCreer.comptes.filter((c) => comptes.has(c.numero)),
     tiers: r.aCreer.tiers.filter((t) => comptes.has(t.compte)),
-    journaux: r.aCreer.journaux.filter((j) => journaux.has(j.code)),
+    journaux,
   };
 }

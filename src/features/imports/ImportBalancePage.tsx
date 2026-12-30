@@ -15,9 +15,9 @@ import { errorMessage } from '@/lib/errors';
 import { formatMontant } from '@/lib/money';
 import { useCurrentUser } from '@/lib/session';
 import { CREER, lireBalance, preparerOuverture, type ChoixComptes } from './balance';
-import { CHAMPS_BALANCE, colonnesManquantes, devinerSansEntetes, trouverEntetes, type ChampBalance, type Colonnes } from './colonnes';
+import { CHAMPS_BALANCE, colonnesManquantes, devinerSansEntetes, trouverColonnesBalance, type ChampBalance, type Colonnes } from './colonnes';
 import { Chiffre, ChoisirColonnes, ChoisirFichier, Etapes, Message, Pied, pluriel, type Fichier } from './commun';
-import { tiersDesComptes, useEnregistrerImport } from './enregistrer';
+import { tiersDesComptes, useEnregistrerImport, A_RECHARGER } from './enregistrer';
 import { telechargerModele } from './modeles';
 
 export default function ImportBalancePage() {
@@ -121,13 +121,13 @@ function ImportBalance() {
   const aRemplacer = existantes?.[0];
 
   const lireColonnes = (rows: typeof lignes) => {
-    const e = trouverEntetes(rows, CHAMPS_BALANCE);
+    const e = trouverColonnesBalance(rows);
     const c = colonnesManquantes('balance', e.colonnes).length && e.ligne < 0 ? devinerSansEntetes(rows) : e.colonnes;
     setEntete(e.ligne);
     setColonnes(c);
   };
   const ouvrirFichier = (f: Fichier) => {
-    const i = Math.max(0, f.feuilles.findIndex((x) => colonnesManquantes('balance', trouverEntetes(x.lignes, CHAMPS_BALANCE).colonnes).length === 0));
+    const i = Math.max(0, f.feuilles.findIndex((x) => colonnesManquantes('balance', trouverColonnesBalance(x.lignes).colonnes).length === 0));
     setFichier(f);
     setFeuille(i);
     lireColonnes(f.feuilles[i].lignes);
@@ -145,7 +145,7 @@ function ImportBalance() {
       const existant = journaux.find((j) => j.type === 'an' && j.actif) ?? journaux.find((j) => j.type === 'an');
       const journal = existant ?? { code: 'AN', libelle: 'À-nouveaux', type: 'an' as const, contrepartie: '', actif: true };
       const libelleEcriture = `Balance d’ouverture ${cible.annee}`;
-      await enregistrer(
+      const aJour = await enregistrer(
         {
           exercices: cloture.aCreer ? [cible] : [],
           journaux: existant ? [] : [journal],
@@ -189,6 +189,7 @@ function ImportBalance() {
           },
         },
       );
+      if (!aJour) toast(`L’import est enregistré, ${A_RECHARGER}`, 'danger');
       setBilan({
         annee: cible.annee,
         cloture: Number(cloture.au.slice(0, 4)),

@@ -542,7 +542,11 @@ function EcritureForm({
   const validerEtChanger = async (continuer: () => void) => {
     setBusy('valider');
     try {
-      if (modifie) await enregistrer(true);
+      if (modifie) {
+        await enregistrer(true);
+        // Saved: if the next step fails, a second click must not create it again.
+        if (!editing) vider();
+      }
       if (enAttente.length > 0) await compta.validerEcritures(enAttente);
       const n = enAttente.length + (modifie ? 1 : 0);
       if (n > 0) toast(`${n} écriture${n > 1 ? 's' : ''} validée${n > 1 ? 's' : ''}`);

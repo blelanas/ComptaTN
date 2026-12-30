@@ -354,7 +354,7 @@ export function Reimputer({ compte: initial, onClose }: { compte: string; onClos
               {journauxOd.length === 0 ? (
                 <p className="rounded-xl bg-danger-50 px-3.5 py-2.5 text-danger-600">
                   Aucun journal d’opérations diverses n’est ouvert.{' '}
-                  <Link to="/app/saisie/journaux" className="font-semibold underline">
+                  <Link to="/app/comptabilite/journaux" className="font-semibold underline">
                     Ouvrir les journaux
                   </Link>
                 </p>

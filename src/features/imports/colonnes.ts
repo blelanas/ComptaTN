@@ -107,6 +107,19 @@ export const CHAMPS_BALANCE: Champ<ChampBalance>[] = [
   { id: 'solde', label: 'Solde (négatif = créditeur)', dernier: true, motifs: [/^soldes?( final| de cloture| net)?$/] },
 ];
 
+/**
+ * Columns of a balance. « Report | Débit | Crédit | Solde »: débit and crédit are the
+ * movements there, and the signed « Solde » is the closing balance.
+ */
+export function trouverColonnesBalance(lignes: CelluleLue[][]): Entetes<ChampBalance> {
+  const e = trouverEntetes(lignes, CHAMPS_BALANCE);
+  const { solde, debit, credit, ...reste } = e.colonnes;
+  if (solde === undefined || (debit === undefined && credit === undefined)) return e;
+  const deCloture = [debit, credit].every((i) => i !== undefined && /solde|cloture|final|debiteur|crediteur/.test(titres(lignes, e.ligne)[i]));
+  const signe = lignes.slice(e.ligne + 1).some((l) => (lireMontant(l[solde]) ?? 0) < 0);
+  return { ligne: e.ligne, colonnes: signe && !deCloture ? { ...reste, solde } : { ...reste, debit, credit } };
+}
+
 /** A balance without headers: compte ; (libellé) ; débit ; crédit, or compte ; solde. */
 export function devinerSansEntetes(lignes: CelluleLue[][]): Colonnes<ChampBalance> {
   const ligne = lignes.find((l) => /^\d{2,8}$/.test(texteDe(l[0]).replace(/\s/g, '')) && l.length > 1);

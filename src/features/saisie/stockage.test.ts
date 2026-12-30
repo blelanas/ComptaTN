@@ -232,6 +232,21 @@ describe('import', () => {
     expect(() => v.importer(lot(an('v')), [x2026])).toThrow(/déjà validée/);
   });
 
+  it('a balance import whose draft was deleted by hand no longer owns the kept closing balance', () => {
+    const lot = (id: string) => ({
+      record: record(id, { type: 'balance' }),
+      ecritures: [e(`an-${id}`, { journal: 'AN', date: '2026-01-01' })],
+      ouverture: { balance: { annee: 2026, au: '2025-12-31', lignes: [], fichier: 'b.xlsx', importId: id } },
+    });
+    const l = livres();
+    l.importer(lot('i1'), [x2026]);
+    l.supprimer('an-i1', '2026-01', x2026);
+    l.importer(lot('i2'), [x2026]);
+    expect(l.imports.map((i) => i.statut)).toEqual(['remplace', 'actif']);
+    expect(() => l.annulerImport('i1', [x2026])).toThrow();
+    expect(l.balances.get(2026)?.importId).toBe('i2');
+  });
+
   it('refuses a month that would not fit in the database', () => {
     const lignes = Array.from({ length: 200 }, () => ({ compte: '60700000', libelle: 'x'.repeat(100), debit: 1, credit: 0 }));
     const gros = Array.from({ length: 40 }, (_, i) => e(`g${i}`, { lignes }));

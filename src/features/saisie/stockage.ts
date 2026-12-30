@@ -450,6 +450,8 @@ export class Livres {
       this.delta--;
       this.imports = this.imports.map((i) => (i.id === e.importId ? { ...i, statut: 'remplace' as const } : i));
     }
+    // An earlier import whose draft was deleted by hand: cancelling it later must not touch this one.
+    this.imports = this.imports.map((i) => (i.type === 'balance' && i.statut === 'actif' && i.exercices.includes(x.annee) ? { ...i, statut: 'remplace' as const } : i));
     this.balances.set(x.annee, balance);
   }
 

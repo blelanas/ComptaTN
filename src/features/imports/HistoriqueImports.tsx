@@ -11,6 +11,7 @@ import { errorMessage } from '@/lib/errors';
 import { formatMontant } from '@/lib/money';
 import { useCurrentUser } from '@/lib/session';
 import { pluriel } from './commun';
+import { A_RECHARGER } from './enregistrer';
 
 const STATUTS = { actif: null, annule: 'Annulé', remplace: 'Remplacé' } as const;
 
@@ -41,7 +42,7 @@ export function HistoriqueImports() {
       const exercices = company.exercices.filter((x) => x.debut <= record.au && x.fin >= record.du);
       const n = await repo.annulerImport(company.id, exercices, record.id);
       toast(`Import annulé : ${pluriel(n, 'écriture supprimée', 'écritures supprimées')}`);
-      if (exercices.some((x) => x.annee === exercice.annee)) await recharger();
+      if (exercices.some((x) => x.annee === exercice.annee)) await recharger().catch(() => toast(`L’import est annulé, ${A_RECHARGER}`, 'danger'));
     } catch (e) {
       toast(errorMessage(e), 'danger');
     } finally {
