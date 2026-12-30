@@ -97,6 +97,11 @@ Dans la console Firebase :
    - emplacement en Europe, par exemple `eur3` ou `europe-west1` (définitif).
 4. **Firestore Database → Règles** : coller le contenu de `firestore.rules`, puis
    **Publier**. À refaire à chaque modification de ce fichier.
+5. **Super administrateur** (page `/admin`) : dans **Firestore Database → Données**,
+   créer le document `superAdmins` dans la collection `config`, avec un champ `uids`
+   de type tableau contenant l’UID de chaque administrateur (visible dans
+   **Authentication → Users**). Il peut ouvrir toutes les sociétés, en lecture seule
+   s’il n’en est pas membre.
 
 En local, sans accès à Firebase, seul le mode local fonctionne. Pour utiliser un vrai
 projet en local, définir `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_PROJECT_ID` et

@@ -12,13 +12,16 @@ import {
   type Invitation,
 } from '@/features/societes/model';
 import { errorMessage } from './errors';
+import type { Repository } from './repository';
 import { useCurrentUser, useSession } from './session';
+import { ecrireVisite, enLectureSeule, lireVisite } from './visite';
 
 export type { Company } from '@/features/societes/model';
 
 /**
- * Companies the user can access, the selected company and its selected
- * exercice. Renders `onboarding` while the user has no company yet.
+ * Companies the user is a member of, the selected company (or the one a super
+ * admin is visiting) and its selected exercice. Renders `onboarding` while the
+ * user has no company yet.
  */
 interface CompaniesContextValue {
   companies: Company[];
@@ -28,6 +31,10 @@ interface CompaniesContextValue {
   isOwner: boolean;
   /** Platform administrator (sees the /admin console). */
   isSuperAdmin: boolean;
+  /** The super admin is looking at a company they are not a member of: nothing can be changed. */
+  lectureSeule: boolean;
+  /** Data access for the selected company: refuses changes when `lectureSeule`. */
+  repo: Repository;
   /** Bumped when the company's data is replaced (reset): the data providers load it again. */
   dataVersion: number;
   switchCompany: (id: string) => void;
@@ -70,11 +77,13 @@ const exercicePrefKey = (companyId: string) => `raqib.exercice.${companyId}`;
 type LoadState = { status: 'loading' } | { status: 'error'; message: string } | { status: 'ready' };
 
 export function CompanyProvider({ children, onboarding }: { children: ReactNode; onboarding: ReactNode }) {
-  const { user, repo } = useCurrentUser();
+  const { user, repo: session } = useCurrentUser();
   const { signOut } = useSession();
   const [load, setLoad] = useState<LoadState>({ status: 'loading' });
   const [companies, setCompanies] = useState<Company[]>([]);
   const [invitations, setInvitations] = useState<Invitation[]>([]);
+  /** Company opened from the admin console, when the super admin is not a member of it. */
+  const [visite, setVisite] = useState<Company | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(() => readPref(companyPrefKey(user.uid)));
   const [exerciceByCompany, setExerciceByCompany] = useState<Record<string, number>>({});
   const [isSuperAdmin, setIsSuperAdmin] = useState(false);
@@ -82,32 +91,57 @@ export function CompanyProvider({ children, onboarding }: { children: ReactNode;
 
   useEffect(() => {
     let cancelled = false;
-    repo
+    session
       .isSuperAdmin()
       .then((yes) => !cancelled && setIsSuperAdmin(yes))
       .catch(() => {});
     return () => {
       cancelled = true;
     };
-  }, [repo]);
+  }, [session]);
+
+  const choisir = useCallback(
+    (id: string) => {
+      ecrireVisite(null);
+      setVisite(null);
+      setSelectedId(id);
+      writePref(companyPrefKey(user.uid), id);
+    },
+    [user.uid],
+  );
 
   const reload = useCallback(async () => {
     setLoad({ status: 'loading' });
     try {
-      const [list, invites] = await Promise.all([repo.listCompanies(), repo.listMyInvitations().catch(() => [])]);
+      const demandee = lireVisite();
+      const [list, invites] = await Promise.all([session.listCompanies(), session.listMyInvitations().catch(() => [])]);
+      if (demandee && list.some((c) => c.id === demandee)) {
+        // Already a member: the company opens normally.
+        choisir(demandee);
+      } else if (demandee) {
+        // Deleted since, or no longer super admin: back to the user's own companies.
+        const visitee = await session.loadCompany(demandee).catch((e) => {
+          if ((e as { code?: string }).code === 'permission-denied') return null;
+          throw e;
+        });
+        if (!visitee) ecrireVisite(null);
+        setVisite(visitee);
+      } else setVisite(null);
       setCompanies(list);
       setInvitations(invites);
       setLoad({ status: 'ready' });
     } catch (e) {
       setLoad({ status: 'error', message: errorMessage(e) });
     }
-  }, [repo]);
+  }, [session, choisir]);
 
   useEffect(() => {
     void reload();
   }, [reload]);
 
-  const company = companies.find((c) => c.id === selectedId) ?? companies[0] ?? null;
+  const company = visite ?? companies.find((c) => c.id === selectedId) ?? companies[0] ?? null;
+  const lectureSeule = visite !== null;
+  const repo = useMemo(() => (lectureSeule ? enLectureSeule(session) : session), [session, lectureSeule]);
 
   const exercice = useMemo(() => {
     if (!company || company.exercices.length === 0) return null;
@@ -131,13 +165,12 @@ export function CompanyProvider({ children, onboarding }: { children: ReactNode;
       invitations,
       isOwner: !!company && company.ownerId === user.uid,
       isSuperAdmin,
+      lectureSeule,
+      repo,
       dataVersion,
       reload,
 
-      switchCompany: (id) => {
-        setSelectedId(id);
-        writePref(companyPrefKey(user.uid), id);
-      },
+      switchCompany: choisir,
 
       setExercice: (annee) => {
         if (!company) return;
@@ -148,8 +181,7 @@ export function CompanyProvider({ children, onboarding }: { children: ReactNode;
       createCompany: async (info, firstExercice) => {
         const created = await repo.createCompany(info, firstExercice);
         setCompanies((list) => [...list, created].sort((a, b) => a.raisonSociale.localeCompare(b.raisonSociale, 'fr')));
-        setSelectedId(created.id);
-        writePref(companyPrefKey(user.uid), created.id);
+        choisir(created.id);
         return created;
       },
 
@@ -203,15 +235,13 @@ export function CompanyProvider({ children, onboarding }: { children: ReactNode;
         const rest = companies.filter((x) => x.id !== c.id);
         setCompanies(rest);
         if (rest[0]) {
-          setSelectedId(rest[0].id);
-          writePref(companyPrefKey(user.uid), rest[0].id);
+          choisir(rest[0].id);
         }
       },
 
       acceptInvitation: async (invitation) => {
         await repo.acceptInvitation(invitation);
-        setSelectedId(invitation.companyId);
-        writePref(companyPrefKey(user.uid), invitation.companyId);
+        choisir(invitation.companyId);
         await reload();
       },
 
@@ -220,9 +250,9 @@ export function CompanyProvider({ children, onboarding }: { children: ReactNode;
         setInvitations((list) => list.filter((i) => i.id !== invitation.id));
       },
     };
-  }, [companies, company, exercice, invitations, isSuperAdmin, dataVersion, user, repo, reload, patchCompany]);
+  }, [companies, company, exercice, invitations, isSuperAdmin, lectureSeule, dataVersion, user, repo, reload, patchCompany, choisir]);
 
-  if (load.status === 'loading' && companies.length === 0) return <FullPageLoader label="Chargement de vos sociétés…" />;
+  if (load.status === 'loading' && companies.length === 0 && !visite) return <FullPageLoader label="Chargement de vos sociétés…" />;
 
   if (load.status === 'error') {
     return (

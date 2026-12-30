@@ -38,7 +38,7 @@ const NIVEAUX: { id: NiveauBalance; label: string }[] = [
 
 function BalanceView() {
   const { ecritures } = useCompta();
-  const { company } = useCompany();
+  const { company, lectureSeule } = useCompany();
   const { periode, params, set, exercice } = usePeriode();
   const journauxAN = useJournauxAN();
   const libelle = useLibelles();
@@ -197,7 +197,7 @@ function BalanceView() {
               <Scale className="size-7" />
             </span>
             <p className="font-semibold">{query ? 'Aucun compte ne correspond à la recherche.' : 'Aucun mouvement sur la période.'}</p>
-            {ecritures.length === 0 && (
+            {ecritures.length === 0 && !lectureSeule && (
               <Link to="/app/saisie" className="btn btn-primary mt-1">
                 Saisir une écriture
               </Link>

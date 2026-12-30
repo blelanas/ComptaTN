@@ -91,7 +91,7 @@ function SaveIndicator() {
 function PlanComptableView() {
   const { accounts, tree, remove, update, reset } = usePlanComptable();
   const { comptesUtilises, tiers } = useCompta();
-  const { company } = useCompany();
+  const { company, lectureSeule } = useCompany();
   const toast = useToast();
   const [params, setParams] = useSearchParams();
 
@@ -180,7 +180,7 @@ function PlanComptableView() {
     exporter: { run: exportCsv, titre: 'Exporter le plan comptable pour Excel' },
   });
 
-  const queryIsNewNumero = /^\d+$/.test(q) && !validateNumero(q, new Set(accounts.map((a) => a.numero)));
+  const queryIsNewNumero = !lectureSeule && /^\d+$/.test(q) && !validateNumero(q, new Set(accounts.map((a) => a.numero)));
 
   return (
     <>
@@ -283,7 +283,7 @@ function PlanComptableView() {
             <div className="flex flex-col items-center gap-2.5 px-6 py-12 text-center">
               <p className="text-[15px] font-bold">{q ? `Aucun compte ne correspond à « ${q} »` : 'Aucun compte dans cette classe'}</p>
               <p className="text-sm text-muted">
-                {q ? 'Vérifiez le numéro ou cherchez par libellé.' : 'Créez-en un avec le bouton Ajouter.'}
+                {q ? 'Vérifiez le numéro ou cherchez par libellé.' : lectureSeule ? '' : 'Créez-en un avec le bouton Ajouter.'}
               </p>
               {queryIsNewNumero && (
                 <button className="btn btn-primary mt-1.5 h-10 rounded-[10px]" onClick={() => openCreate(q)}>
@@ -305,30 +305,32 @@ function PlanComptableView() {
           <span>
             {current
               ? `Sélection : ${current.numero} · ${current.libelle}`
-              : 'Cliquez sur une ligne pour la sélectionner, double-cliquez pour la modifier.'}
+              : `Cliquez sur une ligne pour la sélectionner, double-cliquez pour ${lectureSeule ? 'l’ouvrir' : 'la modifier'}.`}
           </span>
         </div>
       </section>
 
       <PageAside>
-        <div className="flex flex-wrap gap-2 xl:flex-col xl:rounded-2xl xl:border xl:border-line xl:bg-surface xl:p-2">
-            <button
-              className="btn btn-secondary h-10 justify-start"
-              disabled={!current || current.isGroup}
-              title={current?.isGroup ? 'Seuls les comptes de mouvement se ferment.' : 'Un compte fermé ne peut plus être utilisé en saisie.'}
-              onClick={() => {
-                if (!current) return;
-                update(current.numero, { actif: !current.actif });
-                toast(current.actif ? `Compte ${current.numero} fermé` : `Compte ${current.numero} rouvert`);
-              }}
-            >
-              <Power className="size-4 shrink-0" /> {current && !current.actif ? 'Rouvrir le compte' : 'Fermer le compte'}
-            </button>
-            <button className="btn btn-secondary h-10 justify-start" title="Remettre le plan au référentiel SCE d’origine" onClick={() => setConfirmReset(true)}>
-              <BookOpen className="size-4 shrink-0" /> Plan de référence
-            </button>
-            {current && deleteCheck && !deleteCheck.ok && <p className="text-[13px] text-muted">{deleteCheck.reason}</p>}
-        </div>
+        {!lectureSeule && (
+          <div className="flex flex-wrap gap-2 xl:flex-col xl:rounded-2xl xl:border xl:border-line xl:bg-surface xl:p-2">
+              <button
+                className="btn btn-secondary h-10 justify-start"
+                disabled={!current || current.isGroup}
+                title={current?.isGroup ? 'Seuls les comptes de mouvement se ferment.' : 'Un compte fermé ne peut plus être utilisé en saisie.'}
+                onClick={() => {
+                  if (!current) return;
+                  update(current.numero, { actif: !current.actif });
+                  toast(current.actif ? `Compte ${current.numero} fermé` : `Compte ${current.numero} rouvert`);
+                }}
+              >
+                <Power className="size-4 shrink-0" /> {current && !current.actif ? 'Rouvrir le compte' : 'Fermer le compte'}
+              </button>
+              <button className="btn btn-secondary h-10 justify-start" title="Remettre le plan au référentiel SCE d’origine" onClick={() => setConfirmReset(true)}>
+                <BookOpen className="size-4 shrink-0" /> Plan de référence
+              </button>
+              {current && deleteCheck && !deleteCheck.ok && <p className="text-[13px] text-muted">{deleteCheck.reason}</p>}
+          </div>
+        )}
         <div className="hidden flex-col gap-4 rounded-2xl border border-line bg-surface p-3.5 xl:flex">
           <div>
             <PanelTitle className="mb-1.5">Plan</PanelTitle>

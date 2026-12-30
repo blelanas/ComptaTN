@@ -11,6 +11,7 @@ import {
   type ValidationErrors,
 } from './accounts';
 import { usePlanComptable } from './store';
+import { useCompany } from '@/lib/company';
 
 export type AccountModalState = { mode: 'create'; numero?: string } | { mode: 'edit'; numero: string } | null;
 
@@ -25,6 +26,7 @@ export function AccountModal({
   onSaved: (numero: string, created: boolean) => void;
 }) {
   const { accounts, tree, add, update } = usePlanComptable();
+  const { lectureSeule } = useCompany();
   const [numero, setNumero] = useState('');
   const [libelle, setLibelle] = useState('');
   const [touched, setTouched] = useState(false);
@@ -91,16 +93,18 @@ export function AccountModal({
     <Modal
       open={state !== null}
       onClose={onClose}
-      title={isEdit ? `Modifier le compte ${state.numero}` : 'Nouveau compte'}
+      title={isEdit ? `${lectureSeule ? 'Compte' : 'Modifier le compte'} ${state.numero}` : 'Nouveau compte'}
       description="Le type (mouvement ou regroupement) et la classe se déduisent du numéro."
       footer={
         <>
           <button type="button" className="btn btn-secondary h-10" onClick={onClose}>
-            Annuler
+            {lectureSeule ? 'Fermer' : 'Annuler'}
           </button>
-          <button type="submit" form="account-form" className="btn btn-primary h-10 px-5">
-            {isEdit ? 'Enregistrer' : 'Créer le compte'}
-          </button>
+          {!lectureSeule && (
+            <button type="submit" form="account-form" className="btn btn-primary h-10 px-5">
+              {isEdit ? 'Enregistrer' : 'Créer le compte'}
+            </button>
+          )}
         </>
       }
     >
@@ -136,6 +140,7 @@ export function AccountModal({
               placeholder="Fournisseur Sahel Équipements"
               value={libelle}
               maxLength={120}
+              disabled={lectureSeule}
               onChange={(e) => setLibelle(e.target.value)}
               aria-invalid={!!libelleError}
             />
@@ -170,7 +175,7 @@ export function AccountModal({
           )}
         </div>
 
-        {isEdit && <p className="text-xs text-muted">Le numéro d’un compte ne se modifie pas : créez un nouveau compte si besoin.</p>}
+        {isEdit && !lectureSeule && <p className="text-xs text-muted">Le numéro d’un compte ne se modifie pas : créez un nouveau compte si besoin.</p>}
 
         {(numeroError || libelleError) && (
           <p role="alert" className="rounded-[10px] bg-danger-50 px-3 py-2.5 text-[13px] font-medium text-danger-600">

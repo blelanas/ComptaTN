@@ -31,8 +31,8 @@ service cloud.firestore {
     }
 
     // Platform administrators: config/superAdmins { uids: [...] }, created by hand
-    // in the Firebase console (no e-mail in this public file). They see the list of
-    // companies and can delete one, but never read its accounting data.
+    // in the Firebase console (no e-mail in this public file). They can open every
+    // company to read it, and delete one, but never change its accounting data.
     function isSuperAdmin() {
       return signedIn()
         && exists(/databases/$(database)/documents/config/superAdmins)
@@ -92,10 +92,11 @@ service cloud.firestore {
 
       allow delete: if signedIn() && (resource.data.ownerId == request.auth.uid || isSuperAdmin());
 
-      // Company data (chart of accounts…): members only. The super admin may
-      // delete it (to remove a company) but not read it.
+      // Company data (chart of accounts, entries…): members work on it. The super
+      // admin may read it, and delete it (to remove a company), but not change it.
       match /data/{docId} {
-        allow read, write: if isMember(companyId);
+        allow read: if isMember(companyId) || isSuperAdmin();
+        allow write: if isMember(companyId);
         allow delete: if isSuperAdmin();
       }
     }

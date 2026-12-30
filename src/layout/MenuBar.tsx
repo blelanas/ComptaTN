@@ -165,11 +165,11 @@ const ICONE = 'size-11 shrink-0 place-items-center rounded-[10px] text-accent-50
 /** Who is signed in: full name and role where the bar has room (only the initials on phones and small laptops). Opens settings and sign out. */
 function Compte({ onCommande }: { onCommande: (c: Commande) => void }) {
   const { user, isDemo } = useCurrentUser();
-  const { company, isSuperAdmin } = useCompany();
+  const { company, isSuperAdmin, lectureSeule } = useCompany();
   const { theme, toggle } = useTheme();
   const [open, setOpen] = useState(false);
   const ref = useFermeture(open, () => setOpen(false));
-  const role = isDemo ? 'Mode local' : company.members[user.uid]?.role === 'proprietaire' ? 'Propriétaire' : 'Membre';
+  const role = isDemo ? 'Mode local' : lectureSeule ? 'Administrateur' : company.members[user.uid]?.role === 'proprietaire' ? 'Propriétaire' : 'Membre';
   const row = (icon: ReactNode, label: string) => (
     <span className="flex items-center gap-3">
       <span className="text-brand-600 [&>svg]:size-[18px]">{icon}</span> {label}

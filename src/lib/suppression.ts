@@ -15,7 +15,7 @@ export const FIXED_DATA_DOCS = ['plan', 'journaux', 'tiers', 'notes', 'compteurs
 
 /**
  * Every data document a company may hold, without reading the collection
- * (the super admin may delete company data but never read it): the fixed
+ * (the super admin deletes a company without reading its data): the fixed
  * documents, the months recorded in the company's stats (`mois`), and one
  * `ecritures-YYYY-MM` per month from the year before the first exercice to the
  * year after the last one (companies created before the months were recorded).

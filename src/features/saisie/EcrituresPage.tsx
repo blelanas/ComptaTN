@@ -33,7 +33,7 @@ export default function EcrituresPage() {
 
 function EcrituresView() {
   const { ecritures, journaux, validerEcritures, deleteEcriture } = useCompta();
-  const { exercice, company } = useCompany();
+  const { exercice, company, lectureSeule } = useCompany();
   const label = useAccountLabel();
   const toast = useToast();
   const navigate = useNavigate();
@@ -83,7 +83,7 @@ function EcrituresView() {
     [list],
   );
 
-  const valides = (e: Ecriture) => e.statut === 'brouillard' && e.libelle && e.lignes.length >= 2 && totaux(e.lignes).ecart === 0;
+  const valides = (e: Ecriture) => !lectureSeule && e.statut === 'brouillard' && e.libelle && e.lignes.length >= 2 && totaux(e.lignes).ecart === 0;
   const selectable = list.filter(valides);
   const chosen = selectable.filter((e) => selected.has(e.id));
   const brouillards = ecritures.filter((e) => e.statut === 'brouillard').length;
@@ -208,7 +208,7 @@ function EcrituresView() {
               <FileSearch className="size-7" />
             </span>
             <p className="font-semibold">{ecritures.length ? 'Aucune écriture ne correspond aux filtres.' : 'Aucune écriture pour l’instant.'}</p>
-            {!ecritures.length && (
+            {!ecritures.length && !lectureSeule && (
               <Link to="/app/saisie" className="btn btn-primary mt-1">
                 <Plus className="size-4" /> Saisir la première écriture
               </Link>
@@ -304,9 +304,9 @@ function EcrituresView() {
                           <button
                             className="btn btn-ghost h-8 px-2 text-[13px]"
                             onClick={() => ouvrir(e)}
-                            title={e.statut === 'validee' ? 'Voir' : 'Modifier'}
+                            title={e.statut === 'validee' || lectureSeule ? 'Voir' : 'Modifier'}
                           >
-                            <Pencil className="size-3.5" /> {e.statut === 'validee' ? 'Voir' : 'Modifier'}
+                            <Pencil className="size-3.5" /> {e.statut === 'validee' || lectureSeule ? 'Voir' : 'Modifier'}
                           </button>
                         </td>
                       </tr>

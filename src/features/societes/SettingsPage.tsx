@@ -77,7 +77,7 @@ export default function SettingsPage() {
 // ───────────────────────────── Société ─────────────────────────────
 
 function CompanyTab() {
-  const { company, updateCompany } = useCompany();
+  const { company, updateCompany, lectureSeule } = useCompany();
   const toast = useToast();
   const initial: CompanyInfo = {
     raisonSociale: company.raisonSociale,
@@ -111,7 +111,9 @@ function CompanyTab() {
 
   return (
     <form onSubmit={onSubmit} noValidate className="card max-w-3xl p-6">
-      <CompanyFields value={info} onChange={setInfo} errors={errors} />
+      <fieldset disabled={lectureSeule}>
+        <CompanyFields value={info} onChange={setInfo} errors={errors} />
+      </fieldset>
       <div className="mt-6 flex items-center justify-between gap-3 border-t border-line pt-5">
         <p className="text-xs text-muted">Devise : dinar tunisien (TND, 3 décimales).</p>
         <div className="flex gap-2">
@@ -120,9 +122,11 @@ function CompanyTab() {
               Annuler
             </button>
           )}
-          <button type="submit" className="btn btn-primary" disabled={!dirty || busy}>
-            {busy && <Spinner />} Enregistrer
-          </button>
+          {!lectureSeule && (
+            <button type="submit" className="btn btn-primary" disabled={!dirty || busy}>
+              {busy && <Spinner />} Enregistrer
+            </button>
+          )}
         </div>
       </div>
     </form>
@@ -209,7 +213,7 @@ function DangerZone() {
 type ExerciceDialog = { mode: 'add'; draft: Exercice } | { mode: 'edit'; original: Exercice; draft: Exercice } | null;
 
 function ExercicesTab() {
-  const { company, exercice: selected, updateCompany, setExercice } = useCompany();
+  const { company, exercice: selected, updateCompany, setExercice, lectureSeule } = useCompany();
   const toast = useToast();
   const [dialog, setDialog] = useState<ExerciceDialog>(null);
   const [busy, setBusy] = useState(false);
@@ -271,7 +275,7 @@ function ExercicesTab() {
                   {ex.statut === 'ouvert' ? <Badge tone="success">Ouvert</Badge> : <Badge>Clôturé</Badge>}
                 </td>
                 <td className="px-2 py-3 text-right sm:px-5">
-                  {ex.statut === 'ouvert' && (
+                  {ex.statut === 'ouvert' && !lectureSeule && (
                     <button
                       className="btn btn-ghost h-8 px-2 text-[13px]"
                       aria-label={`Modifier les dates de l’exercice ${ex.annee}`}
@@ -288,9 +292,11 @@ function ExercicesTab() {
       </div>
       <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
         <p className="text-xs text-muted">La clôture d’un exercice se fera depuis le grand livre (bientôt).</p>
-        <button className="btn btn-primary" onClick={() => setDialog({ mode: 'add', draft: next })}>
-          <CalendarPlus className="size-4" /> Ouvrir l’exercice {next.annee}
-        </button>
+        {!lectureSeule && (
+          <button className="btn btn-primary" onClick={() => setDialog({ mode: 'add', draft: next })}>
+            <CalendarPlus className="size-4" /> Ouvrir l’exercice {next.annee}
+          </button>
+        )}
       </div>
 
       <Modal

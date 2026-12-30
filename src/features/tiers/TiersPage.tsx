@@ -41,7 +41,7 @@ function TiersView() {
   const [modal, setModal] = useState<ModalState>(null);
   const [toDelete, setToDelete] = useState<Tiers | null>(null);
   const [choisi, setChoisi] = useState<string | null>(null);
-  const { company } = useCompany();
+  const { company, lectureSeule } = useCompany();
 
   const counts = useMemo(
     () => ({
@@ -137,7 +137,7 @@ function TiersView() {
             <p className="font-semibold">
               {query ? 'Aucun résultat.' : `Aucun ${type === 'client' ? 'client' : 'fournisseur'} pour l’instant.`}
             </p>
-            {!query && (
+            {!query && !lectureSeule && (
               <>
                 <p className="max-w-sm text-sm text-muted">
                   Créez vos {type === 'client' ? 'clients' : 'fournisseurs'} pour les retrouver dans la saisie rapide et
@@ -232,7 +232,7 @@ function TiersView() {
                         {s === 0 ? <span className="text-faint">0,000</span> : formatMontant(s)}
                       </td>
                       <td className="border-b border-line/70 px-2 py-3">
-                        <div className="flex justify-end gap-0.5 print:hidden" onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
+                        <div className={clsx('justify-end gap-0.5 print:hidden', lectureSeule ? 'hidden' : 'flex')} onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
                           <button
                             className="btn btn-ghost h-8 w-8 px-0"
                             title="Modifier"
@@ -318,6 +318,7 @@ export function TiersModal({
 }) {
   const { tiers, addTiers, updateTiers } = useCompta();
   const { accounts } = usePlanComptable();
+  const { lectureSeule } = useCompany();
   const toast = useToast();
   const [draft, setDraft] = useState<TiersDraft>(emptyTiers('client'));
   const [errors, setErrors] = useState<TiersErrors>({});
@@ -367,66 +368,70 @@ export function TiersModal({
       footer={
         <>
           <button className="btn btn-secondary" onClick={onClose}>
-            Annuler
+            {lectureSeule ? 'Fermer' : 'Annuler'}
           </button>
-          <button className="btn btn-primary" type="submit" form="tiers-form">
-            {editing ? 'Enregistrer' : `Créer le ${kind}`}
-          </button>
+          {!lectureSeule && (
+            <button className="btn btn-primary" type="submit" form="tiers-form">
+              {editing ? 'Enregistrer' : `Créer le ${kind}`}
+            </button>
+          )}
         </>
       }
     >
-      <form id="tiers-form" onSubmit={submit} className="grid gap-4 sm:grid-cols-2">
-        {!editing && (
-          <div className="flex gap-2 sm:col-span-2">
-            {(['client', 'fournisseur'] as const).map((t) => (
-              <button
-                key={t}
-                type="button"
-                onClick={() => set('type', t)}
-                className={clsx(
-                  'flex flex-1 items-center justify-center gap-2 rounded-xl border px-3 py-2 text-sm font-semibold transition-colors',
-                  draft.type === t ? 'border-brand-500 bg-brand-50 text-brand-800' : 'border-line-strong text-ink-soft hover:bg-paper',
-                )}
-              >
-                {t === 'client' ? <Users className="size-4" /> : <Building2 className="size-4" />}
-                {tiersTypeLabel(t)}
-              </button>
-            ))}
-          </div>
-        )}
-        <Field label="Nom ou raison sociale" error={errors.nom} className="sm:col-span-2">
-          <input className="input" value={draft.nom} onChange={(e) => set('nom', e.target.value)} autoFocus placeholder="Sahel Équipements SARL" />
-        </Field>
-        <Field label="Matricule fiscal" hint="(facultatif)" error={errors.matriculeFiscal}>
-          <input
-            className="input font-mono"
-            value={draft.matriculeFiscal}
-            onChange={(e) => set('matriculeFiscal', e.target.value)}
-            placeholder="1234567A/A/M/000"
-          />
-        </Field>
-        <Field label="Délai de paiement" hint="(jours, 0 = comptant)" error={errors.delaiPaiement}>
-          <input
-            className="input num"
-            type="number"
-            min={0}
-            max={365}
-            value={draft.delaiPaiement}
-            onChange={(e) => set('delaiPaiement', Number(e.target.value))}
-          />
-        </Field>
-        <Field label="Adresse" hint="(facultatif)" error={errors.adresse}>
-          <input className="input" value={draft.adresse} onChange={(e) => set('adresse', e.target.value)} />
-        </Field>
-        <Field label="Ville" hint="(facultatif)" error={errors.ville}>
-          <input className="input" value={draft.ville} onChange={(e) => set('ville', e.target.value)} placeholder="Sousse" />
-        </Field>
-        <Field label="Téléphone" hint="(facultatif)" error={errors.telephone}>
-          <input className="input" value={draft.telephone} onChange={(e) => set('telephone', e.target.value)} placeholder="+216 …" />
-        </Field>
-        <Field label="E-mail" hint="(facultatif)" error={errors.email}>
-          <input className="input" type="email" value={draft.email} onChange={(e) => set('email', e.target.value)} />
-        </Field>
+      <form id="tiers-form" onSubmit={submit} className="contents">
+        <fieldset disabled={lectureSeule} className="grid gap-4 sm:grid-cols-2">
+          {!editing && (
+            <div className="flex gap-2 sm:col-span-2">
+              {(['client', 'fournisseur'] as const).map((t) => (
+                <button
+                  key={t}
+                  type="button"
+                  onClick={() => set('type', t)}
+                  className={clsx(
+                    'flex flex-1 items-center justify-center gap-2 rounded-xl border px-3 py-2 text-sm font-semibold transition-colors',
+                    draft.type === t ? 'border-brand-500 bg-brand-50 text-brand-800' : 'border-line-strong text-ink-soft hover:bg-paper',
+                  )}
+                >
+                  {t === 'client' ? <Users className="size-4" /> : <Building2 className="size-4" />}
+                  {tiersTypeLabel(t)}
+                </button>
+              ))}
+            </div>
+          )}
+          <Field label="Nom ou raison sociale" error={errors.nom} className="sm:col-span-2">
+            <input className="input" value={draft.nom} onChange={(e) => set('nom', e.target.value)} autoFocus placeholder="Sahel Équipements SARL" />
+          </Field>
+          <Field label="Matricule fiscal" hint="(facultatif)" error={errors.matriculeFiscal}>
+            <input
+              className="input font-mono"
+              value={draft.matriculeFiscal}
+              onChange={(e) => set('matriculeFiscal', e.target.value)}
+              placeholder="1234567A/A/M/000"
+            />
+          </Field>
+          <Field label="Délai de paiement" hint="(jours, 0 = comptant)" error={errors.delaiPaiement}>
+            <input
+              className="input num"
+              type="number"
+              min={0}
+              max={365}
+              value={draft.delaiPaiement}
+              onChange={(e) => set('delaiPaiement', Number(e.target.value))}
+            />
+          </Field>
+          <Field label="Adresse" hint="(facultatif)" error={errors.adresse}>
+            <input className="input" value={draft.adresse} onChange={(e) => set('adresse', e.target.value)} />
+          </Field>
+          <Field label="Ville" hint="(facultatif)" error={errors.ville}>
+            <input className="input" value={draft.ville} onChange={(e) => set('ville', e.target.value)} placeholder="Sousse" />
+          </Field>
+          <Field label="Téléphone" hint="(facultatif)" error={errors.telephone}>
+            <input className="input" value={draft.telephone} onChange={(e) => set('telephone', e.target.value)} placeholder="+216 …" />
+          </Field>
+          <Field label="E-mail" hint="(facultatif)" error={errors.email}>
+            <input className="input" type="email" value={draft.email} onChange={(e) => set('email', e.target.value)} />
+          </Field>
+        </fieldset>
       </form>
     </Modal>
   );

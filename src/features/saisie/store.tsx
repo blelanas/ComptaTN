@@ -66,8 +66,8 @@ const ComptaContext = createContext<ComptaContextValue | null>(null);
 const SAVE_DELAY_MS = 600;
 
 export function ComptaProvider({ children }: { children: ReactNode }) {
-  const { dataVersion, company, exercice } = useCompany();
-  const { repo, user } = useCurrentUser();
+  const { dataVersion, company, exercice, repo, lectureSeule } = useCompany();
+  const { user } = useCurrentUser();
   const plan = usePlanComptable();
 
   const [status, setStatus] = useState<LoadStatus>('loading');
@@ -166,20 +166,22 @@ export function ComptaProvider({ children }: { children: ReactNode }) {
 
   const setJ = useCallback(
     (next: Journal[]) => {
+      if (lectureSeule) return;
       journauxRef.current = sortJournaux(next);
       setJournaux(journauxRef.current);
       schedule('journaux');
     },
-    [schedule],
+    [schedule, lectureSeule],
   );
 
   const setT = useCallback(
     (next: Tiers[]) => {
+      if (lectureSeule) return;
       tiersRef.current = sortTiers(next);
       setTiers(tiersRef.current);
       schedule('tiers');
     },
-    [schedule],
+    [schedule, lectureSeule],
   );
 
   const soldes = useMemo(() => soldesParCompte(ecritures), [ecritures]);
