@@ -14,6 +14,8 @@ import { ComptaProvider } from '@/features/saisie/store';
 import TiersPage from '@/features/tiers/TiersPage';
 import BalanceOuverturePage from '@/features/consultation/BalanceOuverturePage';
 import BalancePage from '@/features/consultation/BalancePage';
+import ImportBalancePage from '@/features/imports/ImportBalancePage';
+import ImportJournauxPage from '@/features/imports/ImportJournauxPage';
 import EtatsPage from '@/features/etats/EtatsPage';
 import CentralisateurPage from '@/features/consultation/CentralisateurPage';
 import GrandLivrePage from '@/features/consultation/GrandLivrePage';
@@ -79,12 +81,14 @@ export default function App() {
           <Route path="comptabilite/plan-comptable" element={<PlanComptablePage />} />
           <Route path="comptabilite/journaux" element={<JournauxPage />} />
           <Route path="saisie" element={<SaisiePage />} />
+          <Route path="saisie/importer" element={<ImportJournauxPage />} />
           <Route path="saisie/ecritures" element={<EcrituresPage />} />
           <Route path="tiers" element={<TiersPage />} />
           <Route path="comptabilite/centralisateur" element={<CentralisateurPage />} />
           <Route path="comptabilite/grand-livre" element={<GrandLivrePage />} />
           <Route path="comptabilite/balance" element={<BalancePage />} />
           <Route path="comptabilite/balance-ouverture" element={<BalanceOuverturePage />} />
+          <Route path="comptabilite/importer-balance" element={<ImportBalancePage />} />
           <Route path="etats-financiers" element={<EtatsPage />} />
           <Route path="parametres" element={<SettingsPage />} />
           {NAV_ITEMS.filter((item) => item.status === 'soon').map((item) => (

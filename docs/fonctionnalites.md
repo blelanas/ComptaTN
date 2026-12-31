@@ -59,7 +59,7 @@ Statut : ✅ fait · 🟡 partiel · ⬜ à faire
 | PC-06 | Recherche par numéro ou libellé (sans accents), filtre par classe, bascule « Afficher les regroupements » | MVP | ✅ |
 | PC-07 | Import CSV / Excel avec aperçu (nouveau, modifié, identique, erreur) | MVP | ✅ CSV |
 | PC-08 | Export CSV compatible Excel | MVP | ✅ |
-| PC-09 | Import d’un fichier `.xlsx` natif et import assisté par IA (colonnes devinées) | V2 | ⬜ |
+| PC-09 | Import d’un fichier `.xlsx` natif, colonnes devinées | V2 | 🟡 balances et journaux ; plan comptable en CSV |
 | PC-10 | Impression / PDF du plan | V1 | ⬜ |
 | PC-11 | Longueur de compte paramétrable (ex. 8 chiffres complétés par des zéros) | V1 | ⬜ |
 | PC-12 | Comptes auxiliaires de tiers créés automatiquement (401xxxxx, 411xxxxx) | V1 | ✅ |
@@ -72,11 +72,14 @@ Statut : ✅ fait · 🟡 partiel · ⬜ à faire
 | SA-01 | Saisie d’une pièce (lignes débit / crédit, contrôle d’équilibre en direct) | MVP | ✅ |
 | SA-02 | Saisie rapide en 3 champs : tiers + montant HT + taux de TVA au choix → lignes générées (HT, TVA, timbre, total TTC) | MVP | ✅ |
 | SA-03 | Mode folio (un journal × un mois) entièrement au clavier, autocomplétion des comptes | V1 | ⬜ |
-| SA-04 | Brouillard → validation, numérotation chronologique sans trou | MVP | ✅ |
+| SA-04 | Brouillard → validation. N° de pièce simple (1, 2, 3…), une suite par journal et par exercice, sans doublon même à plusieurs ; dernier numéro et numéros libres affichés ; référence de facture à part | MVP | ✅ |
 | SA-05 | Modèles d’écritures et écritures récurrentes (loyers, abonnements) | V1 | ⬜ |
 | SA-06 | Pièces jointes sur chaque écriture | V1 | ⬜ |
 | SA-07 | Contre-passation et extourne automatique | V1 | ⬜ |
 | SA-08 | Liste des écritures avec filtres et recherche | MVP | ✅ |
+| SA-09 | Import de journaux (achats, ventes, banque, caisse, OD) depuis Excel ou CSV : une ligne par compte ou par facture, un ou plusieurs exercices, modèles Excel, aperçu des erreurs et des doublons, arrivée en brouillard, annulation d’un import entier | MVP | ✅ |
+| SA-10 | Libellé : fournisseurs et clients proposés pendant la frappe, compte rempli, création sur place | MVP | ✅ |
+| SA-11 | Changement de journal seulement après validation des écritures du journal et du mois | MVP | ✅ |
 
 ## 4. Consultation et révision
 
@@ -84,7 +87,8 @@ Statut : ✅ fait · 🟡 partiel · ⬜ à faire
 |----|----------------|----------|--------|
 | CO-01 | Journal auxiliaire et journal centralisateur (totaux par journal et par mois) | MVP | ✅ |
 | CO-02 | Grand livre filtrable (compte, période), export | MVP | ✅ |
-| CO-03 | Balance générale et balance auxiliaire (clients, fournisseurs) | MVP | ✅ |
+| CO-03 | Balance générale et balance auxiliaire (clients, fournisseurs), totaux par classe, intervalle de comptes, comptes soldés masqués, impression, export Excel | MVP | ✅ |
+| CO-07 | Réimputation de lignes vers un autre compte, avec aperçu : brouillard modifié, écriture validée corrigée par une OD | MVP | ✅ |
 | CO-04 | Lettrage manuel, partiel et automatique | V1 | ⬜ |
 | CO-05 | Échéancier clients / fournisseurs | V1 | ⬜ |
 | CO-06 | Contrôles de révision (comptes à solde anormal, écritures déséquilibrées, trésorerie négative) | V2 | ⬜ |
@@ -143,9 +147,9 @@ Statut : ✅ fait · 🟡 partiel · ⬜ à faire
 
 | ID | Fonctionnalité | Priorité | Statut |
 |----|----------------|----------|--------|
-| CL-01 | Balance d’ouverture (import ou report à nouveau automatique) | MVP | ✅ |
+| CL-01 | Balance d’ouverture : import de la clôture précédente (Excel ou CSV, résultat calculé et reporté, comptes manquants créés) ou report à nouveau automatique | MVP | ✅ |
 | CL-02 | Clôture d’exercice avec verrouillage | V1 | ⬜ |
-| EF-01 | Bilan (modèle SCE), comparé à l’exercice précédent, avec les comptes de chaque ligne ([classement des comptes](etats-financiers.md), à valider par un expert-comptable) | MVP | ✅ |
+| EF-01 | Bilan (modèle SCE), comparé à l’exercice précédent (saisi ou importé), avec les comptes de chaque ligne ([classement des comptes](etats-financiers.md), à valider par un expert-comptable) | MVP | ✅ |
 | EF-02 | État de résultat (charges par nature) | MVP | ✅ |
 | EF-03 | État des flux de trésorerie | V1 | ⬜ |
 | EF-04 | Notes aux états financiers | V2 | ⬜ |
@@ -167,14 +171,14 @@ Statut : ✅ fait · 🟡 partiel · ⬜ à faire
 |----|----------------|----------|--------|
 | CA-01 | Portefeuille du cabinet : indicateurs par société (CA, résultat, trésorerie, brouillons) | V1 | ⬜ |
 | CA-02 | Tableau des échéances de tous les clients (TVA, RS, clôtures) en vert / orange / rouge | V2 | ⬜ |
-| CA-03 | Import d’un dossier complet depuis un autre logiciel (plan, tiers, écritures, balances) | V1 | ⬜ |
+| CA-03 | Import d’un dossier complet depuis un autre logiciel (plan, tiers, écritures, balances) | V1 | 🟡 fichier par fichier |
 | CA-04 | Export complet du dossier (ZIP) | V1 | ⬜ |
 
 ## 13. Tableau de bord
 
 | ID | Fonctionnalité | Priorité | Statut |
 |----|----------------|----------|--------|
-| TB-01 | Tableau de bord : guide de démarrage, résumé du plan comptable | MVP | ✅ |
+| TB-01 | Tableau de bord : société et exercice, 4 chiffres clés, guide de démarrage, résumé du plan comptable | MVP | ✅ |
 | TB-02 | Indicateurs réels : CA, charges, trésorerie, résultat provisoire, créances, dettes | MVP | 🟡 CA, charges, trésorerie, résultat |
 | TB-03 | Graphique d’activité mensuelle | V1 | ⬜ |
 | TB-04 | Points d’attention (brouillons à valider, trésorerie négative, déclarations) | V1 | ⬜ |
@@ -187,5 +191,6 @@ Statut : ✅ fait · 🟡 partiel · ⬜ à faire
 2. ✅ **SY-01/02, SO-01→04** : backend, authentification, sociétés et exercices
 3. ✅ **JO-01, SA-01/02/04/08, TI-01** : journaux, saisie, tiers
 4. ✅ **CO-01→03, CL-01** : journaux, grand livre, balance, balance d’ouverture
-5. **FI-01/02, EF-01/02/06** : fiscalité et états financiers
-6. Banque, factures, immobilisations, cabinet, puis les différenciants V2 (OCR, El Fatoora, TEJ)
+5. ✅ **EF-01/02/06, SA-09, CO-07** : états financiers, imports, réimputation
+6. **FI-01/02** : taux datés et déclaration mensuelle
+7. Banque, factures, immobilisations, cabinet, puis les différenciants V2 (OCR, El Fatoora, TEJ)

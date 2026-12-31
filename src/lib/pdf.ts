@@ -8,8 +8,8 @@ export const A4 = { largeur: 595, hauteur: 842 };
 
 /** Characters of the Windows-1252 page that are not at their Unicode position. */
 const CP1252: Record<string, number> = {
-  '€': 0x80, '‚': 0x82, '„': 0x84, '…': 0x85, 'Š': 0x8a, 'Œ': 0x8c, 'Ž': 0x8e, '‘': 0x91, '’': 0x92, '“': 0x93, '”': 0x94,
-  '•': 0x95, '–': 0x96, '—': 0x97, '™': 0x99, 'š': 0x9a, 'œ': 0x9c, 'ž': 0x9e, 'Ÿ': 0x9f, '−': 0x96,
+  '€': 0x80, '‚': 0x82, 'ƒ': 0x83, '„': 0x84, '…': 0x85, '†': 0x86, '‡': 0x87, 'ˆ': 0x88, '‰': 0x89, 'Š': 0x8a, '‹': 0x8b, 'Œ': 0x8c, 'Ž': 0x8e, '‘': 0x91, '’': 0x92, '“': 0x93, '”': 0x94,
+  '•': 0x95, '–': 0x96, '—': 0x97, '˜': 0x98, '™': 0x99, 'š': 0x9a, '›': 0x9b, 'œ': 0x9c, 'ž': 0x9e, 'Ÿ': 0x9f, '−': 0x96,
 };
 
 const nettoyer = (s: string) => s.normalize('NFC').replace(/[\u00a0\u202f\u2009]/g, ' ');
@@ -42,7 +42,7 @@ export function largeurTexte(texte: string, taille: number, gras = false): numbe
   let w = 0;
   for (const c of nettoyer(texte)) {
     const base = c.normalize('NFD').codePointAt(0)!;
-    w += base >= 32 && base <= 126 ? table[base - 32] : c === '’' || c === '‘' ? (gras ? 278 : 222) : c === '—' || c === 'œ' || c === 'Œ' ? 1000 : 556;
+    w += base >= 32 && base <= 126 ? table[base - 32] : c === '’' || c === '‘' ? (gras ? 278 : 222) : c === '—' || c === 'Œ' ? 1000 : c === 'œ' ? 944 : 556;
   }
   return (w * taille) / 1000;
 }

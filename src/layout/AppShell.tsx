@@ -8,7 +8,7 @@ import { CommandPalette } from '@/layout/CommandPalette';
 import { useCompany } from '@/lib/company';
 import { pageOf, type Commande } from '@/lib/navigation';
 import { useCurrentUser, useSession } from '@/lib/session';
-import { annulerDemande, demanderAction, estModifie, runPageAction, useActionsVisibles, type ActionId } from './actions';
+import { annulerDemande, demanderAction, estModifie, resteAValider, runPageAction, useActionsVisibles, type ActionId } from './actions';
 import { ActionsPanel, BOUTONS, type BoutonId, type EtatBouton } from './ActionsPanel';
 import { Calculatrice, ChoixImport, PremiersPas, RaccourcisClavier } from './Dialogues';
 import { MenuBar } from './MenuBar';
@@ -137,11 +137,16 @@ export default function AppShell() {
   const autorise = useRef(false);
   /** The dialog closes after a confirmation too: that must not undo the navigation. */
   const confirme = useRef(false);
+  const aValiderIci = useRef(false);
   // Links, menus and the browser's Back button all go through here.
-  const blocker = useBlocker(
-    ({ currentLocation: ici, nextLocation: la }) =>
-      !autorise.current && estModifie() && (ici.pathname !== la.pathname || journalDe(ici.search) !== journalDe(la.search)),
-  );
+  const blocker = useBlocker(({ currentLocation: ici, nextLocation: la }) => {
+    if (autorise.current) return false;
+    if (ici.pathname !== la.pathname) return estModifie();
+    if (journalDe(ici.search) === journalDe(la.search)) return false;
+    // The opening balance has nothing to validate here: leaving it only warns about what is not saved.
+    aValiderIci.current = resteAValider();
+    return aValiderIci.current || estModifie();
+  });
   const [aside, setAside] = useState<HTMLElement | null>(null);
 
   const page = pageOf(pathname);
@@ -163,7 +168,13 @@ export default function AppShell() {
     },
     [navigate, proteger, signOut],
   );
-  const shell = useMemo(() => ({ executer, proteger, aside }), [executer, proteger, aside]);
+  // Another journal: the entry page asks to validate first (its own dialog replaces the one below).
+  const autreJournal = blocker.state === 'blocked' && blocker.location.pathname === pathname && aValiderIci.current;
+  const changementJournal = useMemo(
+    () => (autreJournal ? { continuer: () => blocker.proceed?.(), rester: () => blocker.reset?.() } : null),
+    [autreJournal, blocker],
+  );
+  const shell = useMemo(() => ({ executer, proteger, changementJournal, aside }), [executer, proteger, changementJournal, aside]);
 
   const demanderFermeture = (path: string) => {
     if (path === pathname) proteger(() => fermer(path));
@@ -231,7 +242,7 @@ export default function AppShell() {
     return () => window.removeEventListener('beforeunload', onLeave);
   }, [visibles.modifie]);
 
-  const bloque = blocker.state === 'blocked';
+  const bloque = blocker.state === 'blocked' && !autreJournal;
 
   return (
     <ShellContext.Provider value={shell}>
@@ -271,11 +282,11 @@ export default function AppShell() {
       <ChoixImport
         open={dialogue === 'import'}
         onClose={closeDialogue}
-        onChoix={(path) => {
+        onChoix={(path, direct) => {
           closeDialogue();
           if (path === pathname) runPageAction('importer');
           else {
-            demanderAction(path, 'importer');
+            if (direct) demanderAction(path, 'importer');
             navigate(path);
           }
         }}

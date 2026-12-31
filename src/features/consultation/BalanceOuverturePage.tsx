@@ -1,7 +1,7 @@
 import clsx from 'clsx';
-import { CheckCircle2, History, Lock, Plus, Save, Trash2, TriangleAlert } from 'lucide-react';
-import { useMemo, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { CheckCircle2, History, Lock, Plus, Save, Trash2, TriangleAlert, Upload } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import { Badge, ConfirmDialog, PageHeader, useToast } from '@/components/ui';
 import { usePlanComptable } from '@/features/plan-comptable/store';
 import {
@@ -29,9 +29,7 @@ import {
   COMPTE_REPORT_CREDITEUR,
   COMPTE_REPORT_DEBITEUR,
   exercicePrecedent,
-  parseBalanceImport,
   reportANouveau,
-  type LigneImport,
 } from './calculs';
 import { Montant, TH, useJournauxAN } from './shared';
 
@@ -72,6 +70,7 @@ function BalanceOuvertureView() {
 }
 
 const LIGNES_VIDES = 6;
+const IMPORT = '/app/comptabilite/importer-balance';
 
 function Editeur({ journalCode, cible, autres }: { journalCode: string; cible: Ecriture | undefined; autres: number }) {
   const { journaux, saveEcriture, deleteEcriture } = useCompta();
@@ -80,7 +79,7 @@ function Editeur({ journalCode, cible, autres }: { journalCode: string; cible: E
   const { repo } = useCurrentUser();
   const label = useAccountLabel();
   const toast = useToast();
-  const fileRef = useRef<HTMLInputElement>(null);
+  const navigate = useNavigate();
 
   const [lignes, setLignes] = useState<LigneEcriture[]>(() =>
     cible ? cible.lignes.map((l) => ({ ...l })) : Array.from({ length: LIGNES_VIDES }, emptyLigne),
@@ -88,7 +87,6 @@ function Editeur({ journalCode, cible, autres }: { journalCode: string; cible: E
   const [checkMode, setCheckMode] = useState<boolean | null>(null);
   const [busy, setBusy] = useState(false);
   const [info, setInfo] = useState<{ tone: 'brand' | 'warning'; text: string } | null>(null);
-  const [rejets, setRejets] = useState<LigneImport[]>([]);
   const [confirm, setConfirm] = useState<null | 'report' | 'supprimer'>(null);
   const [initiales, setInitiales] = useState(() => JSON.stringify(cible?.lignes ?? []));
 
@@ -100,7 +98,7 @@ function Editeur({ journalCode, cible, autres }: { journalCode: string; cible: E
   const draft: EcritureDraft = {
     journal: journalCode,
     date: exercice.debut,
-    piece: 'BO',
+    piece: cible?.piece ?? '',
     libelle: `Balance d’ouverture ${exercice.annee}`,
     lignes,
   };
@@ -132,7 +130,6 @@ function Editeur({ journalCode, cible, autres }: { journalCode: string; cible: E
         plan.add({ numero: COMPTE_REPORT_DEBITEUR, libelle: 'Résultats reportés antérieurs (débiteurs)' });
       }
       replaceAll(r.lignes);
-      setRejets([]);
       const res =
         r.resultat === 0
           ? 'résultat nul'
@@ -150,23 +147,6 @@ function Editeur({ journalCode, cible, autres }: { journalCode: string; cible: E
     }
   };
 
-  const importer = async (file: File) => {
-    const rows = parseBalanceImport(await file.text(), plan.accounts);
-    const ok = rows.filter((r) => !r.erreur);
-    const ko = rows.filter((r) => r.erreur);
-    if (ok.length === 0) {
-      setRejets(ko);
-      setInfo({ tone: 'warning', text: 'Aucune ligne utilisable dans ce fichier. Format attendu : compte ; débit ; crédit (une ligne par compte).' });
-      return;
-    }
-    replaceAll(ok.map((r) => ({ compte: r.compte, libelle: '', debit: r.debit, credit: r.credit })));
-    setRejets(ko);
-    setInfo({
-      tone: ko.length ? 'warning' : 'brand',
-      text: `${ok.length} ligne${ok.length > 1 ? 's' : ''} importée${ok.length > 1 ? 's' : ''} depuis « ${file.name} »${ko.length ? `, ${ko.length} ignorée${ko.length > 1 ? 's' : ''} (voir ci-dessous)` : ''}.`,
-    });
-  };
-
   const enregistrer = async (valider: boolean) => {
     setCheckMode(valider);
     if (hasErrors(validateEcriture(draft, ctx, valider))) return;
@@ -174,7 +154,7 @@ function Editeur({ journalCode, cible, autres }: { journalCode: string; cible: E
     try {
       const saved = await saveEcriture(draft, cible, valider);
       setInitiales(JSON.stringify(remplies));
-      toast(saved.statut === 'validee' ? `Balance d’ouverture validée · n° ${saved.numero}` : 'Balance d’ouverture enregistrée en brouillard');
+      toast(saved.statut === 'validee' ? `Balance d’ouverture validée · pièce n° ${saved.ordre}` : 'Balance d’ouverture enregistrée en brouillard');
     } catch (e) {
       toast(errorMessage(e), 'danger');
     } finally {
@@ -209,7 +189,7 @@ function Editeur({ journalCode, cible, autres }: { journalCode: string; cible: E
     supprimer: cible && !verrouillee && { run: () => setConfirm('supprimer'), titre: 'Supprimer la balance d’ouverture', inactif: busy },
     importer: verrouillee
       ? { run: () => {}, titre: figee, inactif: true }
-      : { run: () => fileRef.current?.click(), titre: 'Importer un fichier CSV : compte ; débit ; crédit', inactif: busy },
+      : { run: () => navigate(IMPORT), titre: 'Importer la balance de clôture de l’année précédente', inactif: busy },
     exporter: remplies.length > 0 && { run: exporter, titre: 'Exporter la balance d’ouverture pour Excel' },
     modifie: !verrouillee && JSON.stringify(remplies) !== initiales,
   });
@@ -235,17 +215,9 @@ function Editeur({ journalCode, cible, autres }: { journalCode: string; cible: E
                   <History className="size-4" /> Reprendre l’exercice {precedent.annee}
                 </button>
               )}
-              <input
-                ref={fileRef}
-                type="file"
-                accept=".csv,.txt,text/csv,text/plain"
-                className="hidden"
-                onChange={(e) => {
-                  const f = e.target.files?.[0];
-                  e.target.value = '';
-                  if (f) void importer(f);
-                }}
-              />
+              <Link to={IMPORT} className="btn btn-primary">
+                <Upload className="size-4" /> Importer la balance précédente
+              </Link>
             </>
           )
         }
@@ -255,7 +227,7 @@ function Editeur({ journalCode, cible, autres }: { journalCode: string; cible: E
         <div className="mb-4 flex flex-wrap items-center gap-2 text-sm">
           {verrouillee ? (
             <Badge tone="success">
-              <Lock className="mr-1 inline size-3" /> Validée · n° {cible.numero}
+              <Lock className="mr-1 inline size-3" /> Validée · pièce n° {cible.ordre}
             </Badge>
           ) : (
             <Badge tone="warning">Brouillard</Badge>
@@ -275,9 +247,8 @@ function Editeur({ journalCode, cible, autres }: { journalCode: string; cible: E
 
       {!cible && !info && (
         <div className="mb-4 rounded-xl border border-line bg-surface p-4 text-sm text-ink-soft">
-          Saisissez le solde de chaque compte au {formatDate(exercice.debut)}
-          {precedent ? `, reprenez-les de l’exercice ${precedent.annee}` : ''} ou importez la balance de votre ancien logiciel (bouton Importer, fichier
-          CSV : <span className="font-mono">compte ; débit ; crédit</span>). Comptes de bilan seulement (classes 1 à 5).
+          Importez la balance de clôture de l’année précédente{precedent ? `, reprenez les soldes de l’exercice ${precedent.annee}` : ''} ou saisissez le
+          solde de chaque compte au {formatDate(exercice.debut)}. Comptes de bilan seulement (classes 1 à 5).
         </div>
       )}
 
@@ -291,21 +262,6 @@ function Editeur({ journalCode, cible, autres }: { journalCode: string; cible: E
           {info.tone === 'brand' ? <CheckCircle2 className="mt-0.5 size-4 shrink-0" /> : <TriangleAlert className="mt-0.5 size-4 shrink-0" />}
           <span>{info.text}</span>
         </div>
-      )}
-
-      {rejets.length > 0 && (
-        <details className="mb-4 rounded-xl border border-line bg-surface px-4 py-3 text-sm">
-          <summary className="cursor-pointer font-semibold">
-            {rejets.length} ligne{rejets.length > 1 ? 's' : ''} ignorée{rejets.length > 1 ? 's' : ''}
-          </summary>
-          <ul className="mt-2 space-y-1 text-muted">
-            {rejets.slice(0, 50).map((r) => (
-              <li key={r.ligne}>
-                Ligne {r.ligne} · <span className="font-mono">{r.compte}</span> : {r.erreur}
-              </li>
-            ))}
-          </ul>
-        </details>
       )}
 
       <div className="card overflow-hidden">

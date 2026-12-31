@@ -12,6 +12,7 @@ function ecriture(journal: string, date: string, lignes: [string, number, number
     id: `e${n}`,
     journal,
     date,
+    ordre: 1,
     piece: '',
     libelle: '',
     lignes: lignes.map(([compte, d, c]) => ({ compte, libelle: '', debit: d * 1000, credit: c * 1000 })),
@@ -183,6 +184,9 @@ describe('controles', () => {
     expect(ids([ecriture('OD', '2026-01-02', [['60700000', 10, 0]])])).toContain('desequilibre');
     const divers = [ecriture('OD', '2026-01-02', [['46000000', 10, 0], ['54100000', 0, 40], ['58000000', 5, 0], ['60300000', 25, 0], ['13100000', 0, 0]])];
     expect(ids(divers)).toEqual(['caisse', 'attente', 'virements', 'stocks603']);
+    // Two accounts that cancel each other are still two open accounts.
+    expect(ids([ecriture('OD', '2026-01-02', [['46100000', 10, 0], ['46200000', 0, 10]])])).toEqual(['attente']);
+    expect(ids([ecriture('OD', '2026-01-02', [['58100000', 10, 0], ['58200000', 0, 10]])])).toEqual(['virements']);
     expect(ids([ecriture('AN', '2026-01-01', [['53200000', 10, 0], ['13100000', 0, 10]])])).toEqual(['compte13']);
   });
 });

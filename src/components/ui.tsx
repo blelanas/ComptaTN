@@ -40,7 +40,7 @@ interface OverlayProps {
   description?: ReactNode;
   children: ReactNode;
   footer?: ReactNode;
-  size?: 'sm' | 'md' | 'lg';
+  size?: 'sm' | 'md' | 'lg' | 'xl';
 }
 
 export function Modal({ open, onClose, title, description, children, footer, size = 'md' }: OverlayProps) {
@@ -58,6 +58,7 @@ export function Modal({ open, onClose, title, description, children, footer, siz
           size === 'sm' && 'max-w-md',
           size === 'md' && 'max-w-xl',
           size === 'lg' && 'max-w-3xl',
+          size === 'xl' && 'max-w-5xl',
         )}
       >
         <div className="flex items-start justify-between gap-4 px-6 pt-5">
@@ -113,6 +114,7 @@ export function ConfirmDialog({
   title,
   message,
   confirmLabel,
+  cancelLabel = 'Annuler',
   danger = false,
 }: {
   open: boolean;
@@ -121,6 +123,7 @@ export function ConfirmDialog({
   title: string;
   message: ReactNode;
   confirmLabel: string;
+  cancelLabel?: string;
   danger?: boolean;
 }) {
   return (
@@ -132,7 +135,7 @@ export function ConfirmDialog({
       footer={
         <>
           <button className="btn btn-secondary" onClick={onClose}>
-            Annuler
+            {cancelLabel}
           </button>
           <button
             className={clsx('btn', danger ? 'btn-danger' : 'btn-primary')}

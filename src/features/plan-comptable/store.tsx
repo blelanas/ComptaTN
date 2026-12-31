@@ -35,6 +35,8 @@ interface PlanComptableContextValue {
   update: (numero: string, patch: Partial<Pick<Account, 'libelle' | 'actif'>>) => void;
   remove: (numero: string) => void;
   importLines: (lines: ImportLine[]) => void;
+  /** Sends the plan now; false when the server refused it (see `saveError`). */
+  enregistrer: () => Promise<boolean>;
   reset: () => void;
   retry: () => void;
 }
@@ -58,12 +60,15 @@ export function PlanComptableProvider({ children }: { children: ReactNode }) {
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const chain = useRef<Promise<void>>(Promise.resolve());
 
+  /** Last version sent: an older one that fails must not replace it. */
+  const envoye = useRef<{ companyId: string; accounts: Account[] } | null>(null);
   const flush = useCallback(() => {
     if (timer.current) clearTimeout(timer.current);
     timer.current = null;
     const job = pending.current;
     if (!job) return;
     pending.current = null;
+    envoye.current = job;
     chain.current = chain.current.then(async () => {
       try {
         await repo.savePlan(job.companyId, job.accounts);
@@ -73,7 +78,7 @@ export function PlanComptableProvider({ children }: { children: ReactNode }) {
         }
       } catch (e) {
         // Keep the failed version so "Réessayer" can send it again.
-        pending.current ??= job;
+        if (envoye.current === job || envoye.current?.companyId !== job.companyId) pending.current ??= job;
         setSaveStatus('error');
         setSaveError(errorMessage(e));
       }
@@ -159,6 +164,15 @@ export function PlanComptableProvider({ children }: { children: ReactNode }) {
         ),
       remove: (numero) => commit((prev) => prev.filter((a) => a.numero !== numero)),
       importLines: (lines) => commit((prev) => applyImport(prev, lines)),
+      enregistrer: async () => {
+        // A change made meanwhile (its timer is running) is sent too. After a refusal there is no timer: stop.
+        for (let c; c !== chain.current || timer.current; ) {
+          flush();
+          c = chain.current;
+          await c;
+        }
+        return pending.current === null;
+      },
       reset: () => commit(() => referenceAccounts()),
       retry: () => {
         if (status === 'error') {

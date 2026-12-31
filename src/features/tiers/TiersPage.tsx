@@ -30,7 +30,7 @@ export default function TiersPage() {
   );
 }
 
-type ModalState = { mode: 'create'; type: TiersType } | { mode: 'edit'; tiers: Tiers } | null;
+type ModalState = { mode: 'create'; type: TiersType; nom?: string } | { mode: 'edit'; tiers: Tiers } | null;
 
 function TiersView() {
   const { tiers, soldes, comptesUtilises, setTiersActif, removeTiers } = useCompta();
@@ -328,7 +328,7 @@ export function TiersModal({
     if (state.mode === 'edit') {
       const { id: _id, compte: _c, actif: _a, ...rest } = state.tiers;
       setDraft(rest);
-    } else setDraft(emptyTiers(state.type));
+    } else setDraft({ ...emptyTiers(state.type), nom: state.nom ?? '' });
     setErrors({});
   }, [state]);
 

@@ -5,11 +5,11 @@
  * Opening amounts (« à nouveau ») are the entries of the opening-balance journal
  * (type AN) plus everything dated before the start of the chosen period.
  */
-import { MOUVEMENT_LENGTH, padNumero, type Account } from '@/features/plan-comptable/accounts';
 import { moisDe, sortEcritures, type Ecriture, type LigneEcriture } from '@/features/saisie/ecritures';
 import { formatDate } from '@/features/societes/model';
 import { csvMontant, toCsv } from '@/lib/csv';
-import { parseMontant, type Millimes } from '@/lib/money';
+import type { Millimes } from '@/lib/money';
+import type { Feuille } from '@/lib/xlsx';
 
 export interface Periode {
   /** ISO dates, both inclusive. */
@@ -26,6 +26,13 @@ function retenues(ecritures: Ecriture[], periode: Periode): Ecriture[] {
 
 function isOuverture(e: Ecriture, periode: Periode, journauxAN: Set<string>): boolean {
   return journauxAN.has(e.journal) || e.date < periode.du;
+}
+
+/** Account numbers between two prefixes (both inclusive, either may be empty). */
+export function dansIntervalle(compte: string, de: string, a: string): boolean {
+  if (de && compte < de) return false;
+  if (a && compte.slice(0, a.length) > a) return false;
+  return true;
 }
 
 /** Debit − credit, split into the two columns of a balance. */
@@ -110,6 +117,8 @@ export function balance(
   niveau: NiveauBalance,
   libelles: (numero: string) => string,
   filtre: (compte: string) => boolean = () => true,
+  /** Leaves out the lines whose closing balance is zero. */
+  sansSoldes = false,
 ): Balance {
   const grouped = new Map<string, { ouv: Millimes; debit: Millimes; credit: Millimes }>();
   for (const m of mouvements.values()) {
@@ -125,7 +134,7 @@ export function balance(
   const lignes: LigneBalance[] = [];
   for (const [compte, g] of [...grouped].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
     const fin = g.ouv + g.debit - g.credit;
-    if (g.ouv === 0 && g.debit === 0 && g.credit === 0) continue;
+    if ((g.ouv === 0 && g.debit === 0 && g.credit === 0) || (sansSoldes && fin === 0)) continue;
     const ouv = sens(g.ouv);
     const solde = sens(fin);
     lignes.push({
@@ -157,17 +166,36 @@ export function balanceEquilibree(total: LigneBalance): boolean {
   return total.ouvDebit === total.ouvCredit && total.debit === total.credit && total.soldeDebit === total.soldeCredit;
 }
 
-export function balanceToCsv(b: Balance, avecOuverture: boolean): string {
+/** The balance as an Excel sheet, with the class totals shown on screen. */
+export function balanceFeuille(b: Balance, avecOuverture: boolean, o: { nom: string; societe: string; periode: string; classes: boolean }): Feuille {
   const head = ['Compte', 'Libellé'];
-  if (avecOuverture) head.push('Ouverture débit', 'Ouverture crédit');
+  if (avecOuverture) head.push('À nouveau débit', 'À nouveau crédit');
   head.push('Mouvements débit', 'Mouvements crédit', 'Solde débiteur', 'Solde créditeur');
-  const row = (l: LigneBalance) => {
-    const r = [l.compte, l.libelle];
-    if (avecOuverture) r.push(csvMontant(l.ouvDebit), csvMontant(l.ouvCredit));
-    r.push(csvMontant(l.debit), csvMontant(l.credit), csvMontant(l.soldeDebit), csvMontant(l.soldeCredit));
-    return r;
+  const montant = (m: Millimes) => (m === 0 ? null : { millimes: m });
+  const row = (l: LigneBalance, style: 'normal' | 'gras' = 'normal', nom = l.compte): Feuille['lignes'][number] => ({
+    style,
+    cellules: [
+      nom,
+      l.compte ? l.libelle : '',
+      ...(avecOuverture ? [montant(l.ouvDebit), montant(l.ouvCredit)] : []),
+      montant(l.debit),
+      montant(l.credit),
+      montant(l.soldeDebit),
+      montant(l.soldeCredit),
+    ],
+  });
+  return {
+    nom: o.nom,
+    largeurs: [18, 46, ...head.slice(2).map(() => 18)],
+    lignes: [
+      { style: 'titre', cellules: [o.societe] },
+      { style: 'gras', cellules: [`${o.nom} · ${o.periode}`] },
+      { cellules: [] },
+      { style: 'entete', cellules: head },
+      ...(o.classes ? b.classes.flatMap((c) => [...b.lignes.filter((l) => l.compte[0] === c.compte).map((l) => row(l)), row(c, 'gras', `Total classe ${c.compte}`)]) : b.lignes.map((l) => row(l))),
+      row(b.total, 'gras', 'TOTAL'),
+    ],
   };
-  return toCsv([head, ...b.lignes.map(row), row({ ...b.total, compte: 'TOTAL' })]);
 }
 
 // ───────────────────────────── Grand livre ─────────────────────────────
@@ -176,7 +204,11 @@ export interface LigneGrandLivre {
   ecritureId: string;
   date: string;
   journal: string;
-  numero: string;
+  /** N° de pièce. */
+  ordre: number;
+  /** Position of the line in its entry. */
+  index: number;
+  /** N° de facture / référence. */
   piece: string;
   libelle: string;
   debit: Millimes;
@@ -215,7 +247,7 @@ export function grandLivre(
   };
   for (const e of sortEcritures(retenues(ecritures, periode))) {
     const ouverture = isOuverture(e, periode, journauxAN);
-    for (const l of e.lignes) {
+    for (const [index, l] of e.lignes.entries()) {
       if (!filtre(l.compte)) continue;
       const c = get(l.compte);
       if (ouverture) {
@@ -228,7 +260,8 @@ export function grandLivre(
         ecritureId: e.id,
         date: e.date,
         journal: e.journal,
-        numero: e.numero,
+        ordre: e.ordre,
+        index,
         piece: e.piece,
         libelle: l.libelle || e.libelle,
         debit: l.debit,
@@ -257,25 +290,26 @@ export function soldeCsv(solde: Millimes): string {
 }
 
 export function grandLivreToCsv(comptes: CompteGrandLivre[], libelles: (numero: string) => string): string {
-  const rows = [['Compte', 'Libellé du compte', 'Date', 'Journal', 'N°', 'Pièce', 'Libellé', 'Débit', 'Crédit', 'Solde']];
+  const rows = [['Compte', 'Libellé du compte', 'Date', 'Journal', 'N° de pièce', 'N° de facture / Référence', 'Libellé', 'Débit', 'Crédit', 'Solde', 'Statut']];
   for (const c of comptes) {
     const nom = libelles(c.compte);
-    rows.push([c.compte, nom, '', '', '', '', 'Report à nouveau', '', '', soldeCsv(c.report)]);
+    rows.push([c.compte, nom, '', '', '', '', 'Report à nouveau', '', '', soldeCsv(c.report), '']);
     for (const l of c.lignes) {
       rows.push([
         c.compte,
         nom,
         formatDate(l.date),
         l.journal,
-        l.brouillard ? 'Brouillard' : l.numero,
+        l.ordre ? String(l.ordre) : '',
         l.piece,
         l.libelle,
         csvMontant(l.debit),
         csvMontant(l.credit),
         soldeCsv(l.solde),
+        l.brouillard ? 'Brouillard' : 'Validée',
       ]);
     }
-    rows.push([c.compte, nom, '', '', '', '', 'Total du compte', csvMontant(c.debit), csvMontant(c.credit), soldeCsv(c.solde)]);
+    rows.push([c.compte, nom, '', '', '', '', 'Total du compte', csvMontant(c.debit), csvMontant(c.credit), soldeCsv(c.solde), '']);
   }
   return toCsv(rows);
 }
@@ -352,15 +386,21 @@ export interface ReportANouveau {
  */
 export function reportANouveau(ecrituresPrecedentes: Ecriture[]): ReportANouveau {
   const net = new Map<string, Millimes>();
-  let resultat = 0;
   let brouillards = 0;
   for (const e of ecrituresPrecedentes) {
     if (e.statut === 'brouillard') brouillards++;
-    for (const l of e.lignes) {
-      const classe = l.compte[0];
-      if (classe === '6' || classe === '7') resultat += l.credit - l.debit;
-      else net.set(l.compte, (net.get(l.compte) ?? 0) + l.debit - l.credit);
-    }
+    for (const l of e.lignes) net.set(l.compte, (net.get(l.compte) ?? 0) + l.debit - l.credit);
+  }
+  return { ...ouvrirDepuisSoldes(net), brouillards };
+}
+
+/** Same from closing balances (debit − credit per account), wherever they come from. */
+export function ouvrirDepuisSoldes(soldes: Map<string, Millimes>): Omit<ReportANouveau, 'brouillards'> {
+  const net = new Map<string, Millimes>();
+  let resultat = 0;
+  for (const [compte, solde] of soldes) {
+    if (compte[0] === '6' || compte[0] === '7') resultat -= solde;
+    else net.set(compte, solde);
   }
   if (resultat > 0) net.set(COMPTE_REPORT_CREDITEUR, (net.get(COMPTE_REPORT_CREDITEUR) ?? 0) - resultat);
   if (resultat < 0) net.set(COMPTE_REPORT_DEBITEUR, (net.get(COMPTE_REPORT_DEBITEUR) ?? 0) - resultat);
@@ -368,71 +408,10 @@ export function reportANouveau(ecrituresPrecedentes: Ecriture[]): ReportANouveau
     .filter(([, solde]) => solde !== 0)
     .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
     .map(([compte, solde]) => ({ compte, libelle: '', ...sens(solde) }));
-  return { lignes, resultat, brouillards };
+  return { lignes, resultat: resultat || 0 };
 }
 
 /** The exercice that ends right before this one starts, if any. */
 export function exercicePrecedent<T extends { debut: string; fin: string }>(courant: T, exercices: T[]): T | undefined {
   return exercices.filter((e) => e.fin < courant.debut).sort((a, b) => (a.fin < b.fin ? 1 : -1))[0];
-}
-
-export interface LigneImport {
-  /** Line number in the file (1-based). */
-  ligne: number;
-  compte: string;
-  debit: Millimes;
-  credit: Millimes;
-  erreur?: string;
-}
-
-/**
- * Reads an opening balance exported from another software. Accepted columns
- * (with or without a header row, separated by « ; », tab or « , »):
- * - compte ; débit ; crédit
- * - compte ; libellé ; débit ; crédit
- * - compte ; solde (negative = credit)
- */
-export function parseBalanceImport(text: string, accounts: Account[]): LigneImport[] {
-  const known = new Set(accounts.map((a) => a.numero));
-  const out: LigneImport[] = [];
-  const lines = text.replace(/^﻿/, '').split(/\r?\n/);
-  lines.forEach((raw, i) => {
-    if (!raw.trim()) return;
-    const sep = raw.includes(';') ? ';' : raw.includes('\t') ? '\t' : ',';
-    const cells = raw.split(sep).map((c) => c.trim().replace(/^"(.*)"$/, '$1').trim());
-    const compte = padNumero(cells[0].replace(/\s/g, ''));
-    if (!/^\d+$/.test(compte)) return; // header or comment line
-    const row: LigneImport = { ligne: i + 1, compte, debit: 0, credit: 0 };
-    let amounts: string[];
-    if (cells.length >= 4) amounts = [cells[2], cells[3]];
-    else if (cells.length === 3) amounts = [cells[1], cells[2]];
-    else amounts = [cells[1] ?? ''];
-
-    if (amounts.length === 1) {
-      const text = amounts[0].replace(/\s/g, '');
-      const negative = text.startsWith('-') || /^\(.*\)$/.test(text);
-      const value = parseMontant(text.replace(/^-|[()]/g, ''));
-      if (value === null) row.erreur = 'Montant illisible.';
-      else if (negative) row.credit = value;
-      else row.debit = value;
-    } else {
-      const d = parseMontant(amounts[0]);
-      const c = parseMontant(amounts[1]);
-      if (d === null || c === null || d < 0 || c < 0) row.erreur = 'Montant illisible.';
-      else {
-        // Both filled: keep the net amount on one side.
-        const s = sens(d - c);
-        row.debit = s.debit;
-        row.credit = s.credit;
-      }
-    }
-    // An account with a zero balance needs no opening line.
-    if (!row.erreur && row.debit === 0 && row.credit === 0) return;
-    if (!row.erreur) {
-      if (compte.length !== MOUVEMENT_LENGTH) row.erreur = 'Le compte doit avoir 8 chiffres.';
-      else if (!known.has(compte)) row.erreur = 'Compte absent du plan comptable.';
-    }
-    out.push(row);
-  });
-  return out;
 }

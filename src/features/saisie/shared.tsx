@@ -2,6 +2,7 @@ import clsx from 'clsx';
 import { Check, Cloud, CloudOff } from 'lucide-react';
 import {
   forwardRef,
+  Fragment,
   useEffect,
   useImperativeHandle,
   useLayoutEffect,
@@ -115,7 +116,31 @@ interface Option {
   libelle: string;
   /** Tiers name when the account belongs to a customer or supplier. */
   tiers?: string;
+  /** Heading of its group. */
+  groupe?: string;
 }
+
+export interface GroupeComptes {
+  titre: string;
+  prefixes: string[];
+}
+
+/** Under the field, or above it when there is more room there. Never out of the screen. */
+export function placerListe(champ: DOMRect, largeurMin: number) {
+  const largeur = Math.min(Math.max(champ.width, largeurMin), window.innerWidth - 16);
+  const dessous = window.innerHeight - champ.bottom - 12;
+  const dessus = champ.top - 12;
+  const enBas = dessous >= 220 || dessous >= dessus;
+  return {
+    left: Math.max(8, Math.min(champ.left, window.innerWidth - largeur - 8)),
+    width: largeur,
+    maxHeight: Math.min(320, enBas ? dessous : dessus),
+    ...(enBas ? { top: champ.bottom + 4 } : { bottom: window.innerHeight - champ.top + 4 }),
+  };
+}
+
+/** Lines drawn at once: the list has no limit, the rest comes while scrolling. */
+const LOT_LIGNES = 150;
 
 export interface AccountPickerHandle {
   focus: () => void;
@@ -137,16 +162,22 @@ export const AccountPicker = forwardRef<
     className?: string;
     /** Only accounts starting with one of these prefixes (e.g. ['53', '54']). */
     prefixes?: string[];
+    /** Same, shown under headings and in this order. Keep the array constant. */
+    groupes?: GroupeComptes[];
     ariaLabel?: string;
   }
->(function AccountPicker({ value, onChange, onPicked, invalid, placeholder, className, prefixes, ariaLabel }, ref) {
+>(function AccountPicker({ value, onChange, onPicked, invalid, placeholder, className, prefixes, groupes, ariaLabel }, ref) {
   const { accounts } = usePlanComptable();
   const { tiers } = useCompta();
   const [open, setOpen] = useState(false);
   const [text, setText] = useState(value);
+  /** False until the user types: the whole list is shown, whatever the current account. */
+  const [tape, setTape] = useState(false);
   const [active, setActive] = useState(0);
+  const [limite, setLimite] = useState(LOT_LIGNES);
   const [rect, setRect] = useState<DOMRect | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const listRef = useRef<HTMLUListElement>(null);
 
   // Latest value, read by the delayed blur (its closure would be stale).
   const valueRef = useRef(value);
@@ -157,22 +188,22 @@ export const AccountPicker = forwardRef<
 
   const options = useMemo<Option[]>(() => {
     const tiersByCompte = new Map(tiers.map((t) => [t.compte, t.nom]));
-    return accounts
-      .filter((a) => a.actif && a.numero.length === MOUVEMENT_LENGTH)
-      .filter((a) => !prefixes || prefixes.some((p) => a.numero.startsWith(p)))
-      .map((a) => ({ numero: a.numero, libelle: a.libelle, tiers: tiersByCompte.get(a.numero) }));
-  }, [accounts, tiers, prefixes]);
+    const ouverts = accounts.filter((a) => a.actif && a.numero.length === MOUVEMENT_LENGTH);
+    const de = (p?: string[], groupe?: string) =>
+      ouverts
+        .filter((a) => !p || p.some((x) => a.numero.startsWith(x)))
+        .map((a) => ({ numero: a.numero, libelle: a.libelle, tiers: tiersByCompte.get(a.numero), groupe }));
+    return groupes ? groupes.flatMap((g) => de(g.prefixes, g.titre)) : de(prefixes);
+  }, [accounts, tiers, prefixes, groupes]);
 
   const matches = useMemo(() => {
-    const q = normalize(text.trim());
-    if (!q) return options.slice(0, 50);
+    const q = tape ? normalize(text.trim()) : '';
+    if (!q) return options;
     const digits = /^\d+$/.test(q);
-    return options
-      .filter((o) =>
-        digits ? o.numero.startsWith(q) : normalize(`${o.libelle} ${o.tiers ?? ''}`).includes(q) || o.numero.startsWith(q),
-      )
-      .slice(0, 50);
-  }, [options, text]);
+    return options.filter((o) =>
+      digits ? o.numero.startsWith(q) : normalize(`${o.libelle} ${o.tiers ?? ''}`).includes(q) || o.numero.startsWith(q),
+    );
+  }, [options, text, tape]);
 
   const libelle = options.find((o) => o.numero === value);
 
@@ -188,6 +219,20 @@ export const AccountPicker = forwardRef<
     };
   }, [open]);
 
+  // Keeps the chosen line in sight: on opening, and with the arrows.
+  const clavier = useRef(false);
+  useLayoutEffect(() => {
+    // The list appears one render after opening.
+    if (!open || !clavier.current || !listRef.current) return;
+    clavier.current = false;
+    listRef.current.querySelector('[aria-selected=true]')?.scrollIntoView({ block: 'nearest' });
+  }, [open, active, rect]);
+  const aller = (i: number) => {
+    clavier.current = true;
+    setActive(i);
+    setLimite((n) => Math.max(n, i + LOT_LIGNES));
+  };
+
   const pick = (o: Option) => {
     valueRef.current = o.numero;
     setText(o.numero);
@@ -199,6 +244,7 @@ export const AccountPicker = forwardRef<
   const commitTyped = () => {
     const t = (inputRef.current?.value ?? text).trim();
     const current = valueRef.current;
+    setTape(false);
     if (t === current) return;
     // A full number typed by hand is kept as is (validation tells if it is unknown).
     if (/^\d+$/.test(t) || t === '') onChange(t);
@@ -220,11 +266,16 @@ export const AccountPicker = forwardRef<
         onFocus={(e) => {
           e.currentTarget.select();
           setOpen(true);
-          setActive(0);
+          setTape(false);
+          setLimite(LOT_LIGNES);
+          // A closed or unknown account is not in the list: no line is active, Enter must not replace it.
+          aller(value ? options.findIndex((o) => o.numero === value) : 0);
         }}
         onChange={(e) => {
           setText(e.target.value);
+          setTape(true);
           setOpen(true);
+          setLimite(LOT_LIGNES);
           setActive(0);
         }}
         onBlur={() => {
@@ -238,10 +289,10 @@ export const AccountPicker = forwardRef<
           if (e.key === 'ArrowDown') {
             e.preventDefault();
             setOpen(true);
-            setActive((i) => Math.min(i + 1, matches.length - 1));
+            aller(Math.min(active + 1, matches.length - 1));
           } else if (e.key === 'ArrowUp') {
             e.preventDefault();
-            setActive((i) => Math.max(i - 1, 0));
+            aller(Math.max(active - 1, 0));
           } else if (e.key === 'Enter' && open && matches[active]) {
             e.preventDefault();
             pick(matches[active]);
@@ -255,15 +306,25 @@ export const AccountPicker = forwardRef<
         rect &&
         createPortal(
           <ul
+            ref={listRef}
             role="listbox"
-            className="fixed z-[70] max-h-72 overflow-y-auto rounded-xl border border-line bg-surface p-1 shadow-pop"
-            style={{ top: rect.bottom + 4, left: rect.left, width: Math.max(rect.width, 340) }}
+            className="fixed z-[70] overflow-y-auto rounded-xl border border-line bg-surface p-1 shadow-pop"
+            style={placerListe(rect, 340)}
             onMouseDown={(e) => e.preventDefault()}
+            onScroll={(e) => {
+              const l = e.currentTarget;
+              if (l.scrollTop + l.clientHeight > l.scrollHeight - 200) setLimite((n) => (n < matches.length ? n + LOT_LIGNES : n));
+            }}
           >
             {matches.length === 0 && <li className="px-3 py-2 text-sm text-muted">Aucun compte de mouvement trouvé.</li>}
-            {matches.map((o, i) => (
+            {matches.slice(0, limite).map((o, i) => (
+              <Fragment key={o.numero}>
+              {o.groupe && o.groupe !== matches[i - 1]?.groupe && (
+                <li role="presentation" className="sticky top-0 bg-surface px-3 pb-1 pt-2 text-xs font-semibold text-muted">
+                  {o.groupe}
+                </li>
+              )}
               <li
-                key={o.numero}
                 role="option"
                 aria-selected={i === active}
                 className={clsx(
@@ -277,6 +338,7 @@ export const AccountPicker = forwardRef<
                 <span className="truncate">{o.tiers ?? o.libelle}</span>
                 {o.tiers && <span className="ml-auto shrink-0 text-[11px] text-faint">Tiers</span>}
               </li>
+              </Fragment>
             ))}
           </ul>,
           document.body,

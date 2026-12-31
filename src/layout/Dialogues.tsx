@@ -1,5 +1,5 @@
 import clsx from 'clsx';
-import { Check, Copy, Delete, ListTree, Wallet } from 'lucide-react';
+import { Check, Copy, Delete, ListTree, NotebookTabs, Wallet } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Modal, useToast } from '@/components/ui';
@@ -87,8 +87,8 @@ export function Calculatrice({ open, onClose }: DialogueProps) {
 
 const AUTRES = [
   ['Rechercher une page ou un compte', 'Ctrl K'],
-  ['Valider la pièce (page Saisie)', 'Ctrl Entrée'],
-  ['Enregistrer le brouillard (page Saisie)', 'Ctrl S'],
+  ['Valider la pièce (Saisie de journaux)', 'Ctrl Entrée'],
+  ['Enregistrer le brouillard (Saisie de journaux)', 'Ctrl S'],
 ];
 
 export function RaccourcisClavier({ open, onClose }: DialogueProps) {
@@ -138,29 +138,37 @@ export function PremiersPas({ open, onClose }: DialogueProps) {
 
 const IMPORTS = [
   {
+    path: '/app/saisie/importer',
+    icon: NotebookTabs,
+    titre: 'Des journaux',
+    texte: 'Achats, ventes, banque, caisse et OD, depuis Excel ou CSV.',
+  },
+  {
+    path: '/app/comptabilite/importer-balance',
+    icon: Wallet,
+    titre: 'La balance précédente',
+    texte: 'Les soldes de clôture d’une année deviennent la balance d’ouverture de la suivante.',
+  },
+  {
     path: '/app/comptabilite/plan-comptable',
     icon: ListTree,
     titre: 'Un plan comptable',
     texte: 'Fichier CSV avec le numéro et le libellé de chaque compte.',
-  },
-  {
-    path: '/app/comptabilite/balance-ouverture',
-    icon: Wallet,
-    titre: 'Une balance d’ouverture',
-    texte: 'Fichier CSV avec le compte, le débit et le crédit.',
+    /** Opens the file dialog of the page at once. */
+    direct: true,
   },
 ];
 
-export function ChoixImport({ open, onClose, onChoix }: DialogueProps & { onChoix: (path: string) => void }) {
+export function ChoixImport({ open, onClose, onChoix }: DialogueProps & { onChoix: (path: string, direct: boolean) => void }) {
   return (
-    <Modal open={open} onClose={onClose} title="Que voulez-vous importer ?" description="Depuis Excel : Enregistrer sous, puis choisissez CSV.">
+    <Modal open={open} onClose={onClose} title="Que voulez-vous importer ?">
       <div className="space-y-2.5">
         {IMPORTS.map((i) => (
           <button
             key={i.path}
             type="button"
             className="flex w-full items-center gap-4 rounded-xl border border-line p-4 text-left hover:border-brand-400 hover:bg-brand-50"
-            onClick={() => onChoix(i.path)}
+            onClick={() => onChoix(i.path, Boolean(i.direct))}
           >
             <span className="tile-icon grid size-11 shrink-0 place-items-center rounded-xl">
               <i.icon className="size-5" />

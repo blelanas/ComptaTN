@@ -1,6 +1,6 @@
 import clsx from 'clsx';
-import { CheckCircle2, Scale, Search, TriangleAlert, Truck, Users, Library } from 'lucide-react';
-import { Fragment, useMemo } from 'react';
+import { ArrowRightLeft, CheckCircle2, Download, Library, Printer, Scale, Search, TriangleAlert, Truck, Users } from 'lucide-react';
+import { Fragment, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { PageHeader } from '@/components/ui';
 import { normalize } from '@/features/plan-comptable/accounts';
@@ -10,8 +10,13 @@ import { usePageActions } from '@/layout/actions';
 import { download } from '@/lib/csv';
 import { useCompany } from '@/lib/company';
 import { formatMontant } from '@/lib/money';
-import { balance, balanceEquilibree, balanceToCsv, mouvementsParCompte, type LigneBalance, type NiveauBalance } from './calculs';
-import { Montant, PeriodeFilters, periodeLabel, PrintTitle, TH, useJournauxAN, useLibelles, usePeriode } from './shared';
+import { classeur } from '@/lib/xlsx';
+import { balance, balanceEquilibree, balanceFeuille, dansIntervalle, mouvementsParCompte, type LigneBalance, type NiveauBalance } from './calculs';
+import { Reimputer } from './Reimputer';
+import { Montant, PeriodeFilters, periodeLabel, PrintTitle, useJournauxAN, useLibelles, usePeriode } from './shared';
+
+/** This page keeps the headings it had before the redesign of December 2026. */
+const TH = 'border-b border-line bg-paper px-3 py-2.5 text-left text-[11.5px] font-bold uppercase tracking-[0.06em] text-muted';
 
 export default function BalancePage() {
   return (
@@ -49,22 +54,34 @@ function BalanceView() {
   const niveau = type === 'generale' ? (NIVEAUX.find((n) => n.id === params.get('niveau'))?.id ?? 'compte') : 'compte';
   const sixColonnes = params.get('colonnes') !== '4';
   const query = params.get('q') ?? '';
+  const de = (params.get('de') ?? '').replace(/\D/g, '');
+  const a = (params.get('a') ?? '').replace(/\D/g, '');
+  const sansSoldes = params.get('soldes') === '0';
+  /** Account to move lines from; '' = to be chosen in the dialog. */
+  const [reimputer, setReimputer] = useState<string | null>(null);
 
   const { du, au, brouillards } = periode;
   const mouvements = useMemo(
     () => mouvementsParCompte(ecritures, { du, au, brouillards }, journauxAN),
     [ecritures, du, au, brouillards, journauxAN],
   );
-  const result = useMemo(
+  const complete = useMemo(
     () => balance(mouvements, niveau, libelle, prefix ? (c) => c.startsWith(prefix) && c.length === 8 : undefined),
     [mouvements, niveau, libelle, prefix],
+  );
+  const filtree = Boolean(de || a || sansSoldes);
+  const result = useMemo(
+    () => (filtree ? balance(mouvements, niveau, libelle, (c) => (!prefix || (c.startsWith(prefix) && c.length === 8)) && dansIntervalle(c, de, a), sansSoldes) : complete),
+    [filtree, complete, mouvements, niveau, libelle, prefix, de, a, sansSoldes],
   );
 
   const q = normalize(query.trim());
   const lignes = q ? result.lignes.filter((l) => l.compte.startsWith(q) || normalize(l.libelle).includes(q)) : result.lignes;
-  const equilibree = balanceEquilibree(result.total);
+  const equilibree = balanceEquilibree(complete.total);
   const showClasses = type === 'generale' && niveau !== '1' && !q;
   const cols = sixColonnes ? 8 : 6;
+  /** One line per account: lines can be moved from here. */
+  const detail = niveau === 'compte';
 
   const openGrandLivre = (compte: string) => {
     const p = new URLSearchParams({ de: compte, a: compte });
@@ -85,10 +102,30 @@ function BalanceView() {
       onClick={kind === 'compte' ? () => openGrandLivre(l.compte) : undefined}
       title={kind === 'compte' ? 'Voir le grand livre' : undefined}
     >
-      <td className={clsx('border-b border-line/60 px-3 py-2', kind === 'compte' ? 'font-mono text-[13px] font-semibold' : 'text-[13px] text-muted')}>
-        {kind === 'compte' ? l.compte : kind === 'classe' ? `Total classe ${l.compte}` : 'Total général'}
+      <td className={clsx('border-b border-line/60 px-3 py-2', kind === 'compte' ? 'font-mono text-[13px] font-semibold' : 'whitespace-nowrap text-[12.5px] uppercase tracking-wide text-muted')}>
+        {kind === 'compte' ? l.compte : kind === 'classe' ? `Total classe ${l.compte}` : filtree ? 'Total affiché' : 'Total général'}
       </td>
-      <td className="max-w-[22rem] truncate border-b border-line/60 px-3 py-2">{kind === 'total' ? '' : l.libelle}</td>
+      <td className={clsx('max-w-[20rem] border-b border-line/60 px-3 print:max-w-none print:whitespace-normal', kind === 'compte' && detail ? 'py-0.5' : 'truncate py-2')}>
+        {kind === 'compte' && detail ? (
+          <span className="flex items-center gap-1">
+            <span className="min-w-0 flex-1 truncate print:whitespace-normal">{l.libelle}</span>
+            <button
+              type="button"
+              className="-mr-2 grid size-8 shrink-0 place-items-center rounded-lg text-muted hover:bg-brand-100 hover:text-brand-800 print:hidden"
+              title="Réimputer des lignes de ce compte"
+              aria-label={`Réimputer des lignes du compte ${l.compte}`}
+              onClick={(e) => {
+                e.stopPropagation();
+                setReimputer(l.compte);
+              }}
+            >
+              <ArrowRightLeft className="size-4" />
+            </button>
+          </span>
+        ) : (
+          kind !== 'total' && l.libelle
+        )}
+      </td>
       {sixColonnes && (
         <>
           <Montant value={l.ouvDebit} className="border-b border-line/60" strong={kind !== 'compte'} />
@@ -104,12 +141,16 @@ function BalanceView() {
 
   const title = type === 'generale' ? 'Balance générale' : `Balance ${type === 'clients' ? 'clients' : 'fournisseurs'}`;
 
+  const exporter = () =>
+    download(
+      `balance-${type}-${company.code}-${exercice.annee}.xlsx`,
+      classeur([balanceFeuille(result, sixColonnes, { nom: title, societe: company.raisonSociale, periode: `Exercice ${exercice.annee} · ${periodeLabel(periode)}`, classes: type === 'generale' && niveau !== '1' })]) as BlobPart,
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    );
+  const rien = result.lignes.length === 0;
   usePageActions({
     ouvrir: { run: () => navigate('/app/comptabilite/grand-livre'), titre: 'Ouvrir le grand livre de tous les comptes' },
-    exporter: result.lignes.length > 0 && {
-      run: () => download(`balance-${type}-${company.code}-${exercice.annee}.csv`, balanceToCsv(result, sixColonnes)),
-      titre: 'Exporter la balance pour Excel',
-    },
+    exporter: !rien && { run: exporter, titre: 'Exporter la balance pour Excel' },
   });
 
   return (
@@ -117,6 +158,19 @@ function BalanceView() {
       <PageHeader
         title="Balance"
         description={`Exercice ${exercice.annee} · ${periodeLabel(periode)}`}
+        actions={
+          <>
+            <button className="btn btn-secondary" disabled={ecritures.length === 0} onClick={() => setReimputer('')}>
+              <ArrowRightLeft className="size-4" /> Réimputer
+            </button>
+            <button className="btn btn-secondary" disabled={rien} onClick={() => window.print()}>
+              <Printer className="size-4" /> Imprimer
+            </button>
+            <button className="btn btn-secondary" disabled={rien} onClick={exporter}>
+              <Download className="size-4" /> Exporter (Excel)
+            </button>
+          </>
+        }
       />
       <PrintTitle title={title} periode={periode} />
 
@@ -162,6 +216,27 @@ function BalanceView() {
               <option value="4">4 (mouvements, soldes)</option>
             </select>
           </label>
+          {(
+            [
+              ['de', 'Du compte', de, '4'],
+              ['a', 'Au compte', a, '5'],
+            ] as const
+          ).map(([cle, label, valeur, exemple]) => (
+            <label key={cle} className="grid gap-1 text-xs font-semibold text-muted">
+              {label}
+              <input
+                className="input w-28 font-mono"
+                inputMode="numeric"
+                placeholder={exemple}
+                value={valeur}
+                onChange={(e) => set({ [cle]: e.target.value.replace(/\D/g, '').slice(0, 8) || null })}
+              />
+            </label>
+          ))}
+          <label className="flex h-10 cursor-pointer items-center gap-2 text-sm font-medium">
+            <input type="checkbox" className="size-4 accent-[var(--color-brand-600)]" checked={sansSoldes} onChange={(e) => set({ soldes: e.target.checked ? '0' : null })} />
+            Masquer les comptes soldés
+          </label>
         </PeriodeFilters>
 
         <div className="flex flex-wrap items-center gap-3 border-b border-line px-4 py-2.5 print:hidden">
@@ -182,7 +257,7 @@ function BalanceView() {
               </span>
             ) : type === 'generale' ? (
               <span className="inline-flex items-center gap-1.5 rounded-full bg-danger-50 px-3 py-1 text-[13px] font-semibold text-danger-600">
-                <TriangleAlert className="size-3.5" /> Écart de {formatMontant(Math.abs(result.total.soldeDebit - result.total.soldeCredit))} : une écriture est déséquilibrée
+                <TriangleAlert className="size-3.5" /> Écart de {formatMontant(Math.abs(complete.total.soldeDebit - complete.total.soldeCredit))} : une écriture est déséquilibrée
               </span>
             ) : (
               <span className="text-[13px] text-muted">
@@ -196,7 +271,7 @@ function BalanceView() {
             <span className="grid size-14 place-items-center rounded-2xl bg-brand-50 text-brand-600">
               <Scale className="size-7" />
             </span>
-            <p className="font-semibold">{query ? 'Aucun compte ne correspond à la recherche.' : 'Aucun mouvement sur la période.'}</p>
+            <p className="font-semibold">{query || filtree ? 'Aucun compte ne correspond à la recherche.' : 'Aucun mouvement sur la période.'}</p>
             {ecritures.length === 0 && (
               <Link to="/app/saisie" className="btn btn-primary mt-1">
                 Saisir une écriture
@@ -256,6 +331,7 @@ function BalanceView() {
           Cliquez sur un compte pour ouvrir son grand livre. {cols === 8 ? 'Les à-nouveaux reprennent la balance d’ouverture et les mouvements antérieurs à la période.' : ''}
         </p>
       )}
+      {reimputer !== null && <Reimputer compte={reimputer} onClose={() => setReimputer(null)} />}
     </>
   );
 }

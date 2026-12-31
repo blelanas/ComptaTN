@@ -20,9 +20,9 @@ import {
   type Firestore,
 } from 'firebase/firestore';
 import { sortAccounts, type Account } from '@/features/plan-comptable/accounts';
-import { moisDe } from '@/features/saisie/ecritures';
+import { moisDe, moisDeExercice } from '@/features/saisie/ecritures';
 import type { Journal } from '@/features/saisie/journaux';
-import { fromStored, remove, toStored, upsert, valider, type Compteurs } from '@/features/saisie/stockage';
+import { fromStored, Livres, type BalancePrecedente, type ExerciceRef, type ImportRecord, type Numeros } from '@/features/saisie/stockage';
 import type { Tiers } from '@/features/tiers/model';
 import {
   companyCode,
@@ -44,7 +44,10 @@ import { chunk, dataDocNames } from './suppression';
  *   companies/{companyId}/data/tiers                customers and suppliers
  *   companies/{companyId}/data/notes                notes left on the pages
  *   companies/{companyId}/data/ecritures-YYYY-MM    the entries of one month
- *   companies/{companyId}/data/compteurs            last number of each journal per exercice
+ *   companies/{companyId}/data/numeros              piece numbers in use, per exercice and journal
+ *   companies/{companyId}/data/imports              files imported (to cancel a whole import)
+ *   companies/{companyId}/data/precedente-YYYY-MM   closing balance imported for the year before the exercice that starts in YYYY-MM
+ *   companies/{companyId}/data/compteurs            old validation counters, no longer used
  *   invitations/{companyId}__{email} lets an invited person find the invitation
  *   config/superAdmins               { uids: [...] } platform administrators, edited in the console only
  *
@@ -108,12 +111,47 @@ export function createFirestoreRepository(db: Firestore, user: RepositoryUser): 
   const me = { nom: user.nom, email: emailKey(user.email) };
 
   /** Entry counter shown in the super admin's list (without reading the entries). */
-  const statsPatch = (delta: number, mois?: string) => ({
+  const statsPatch = (delta: number, mois: string[]) => ({
     ...(delta ? { 'stats.ecritures': increment(delta) } : {}),
     // Months that hold entries: lets the super admin delete them without reading the data.
-    ...(mois ? { 'stats.mois': arrayUnion(mois) } : {}),
+    ...(mois.length ? { 'stats.mois': arrayUnion(...mois) } : {}),
     'stats.majLe': serverTimestamp(),
   });
+
+  /** Reads what the change needs, applies it, and writes what it touched: everything or nothing. */
+  const transaction = <T>(
+    companyId: string,
+    lu: { exercices: ExerciceRef[]; mois?: string[]; imports?: boolean },
+    run: (livres: Livres) => T,
+  ): Promise<T> =>
+    runTransaction(db, async (tx) => {
+      const [numSnap, impSnap] = await Promise.all([
+        tx.get(dataRef(companyId, 'numeros')),
+        lu.imports ? tx.get(dataRef(companyId, 'imports')) : null,
+      ]);
+      const numeros = structuredClone(((numSnap.exists() ? numSnap.data().exercices : null) ?? {}) as Numeros);
+      const mois = Livres.moisALire(numeros, lu.exercices, lu.mois ?? []);
+      const snaps = await Promise.all(mois.map((m) => tx.get(moisRef(companyId, m))));
+      const livres = new Livres(
+        new Map(mois.map((m, i) => [m, snaps[i].exists() ? fromStored(snaps[i].data()?.ecritures) : []])),
+        numeros,
+        impSnap?.exists() ? ((impSnap.data().imports as ImportRecord[] | undefined) ?? []) : [],
+      );
+      const result = run(livres);
+      livres.verifierTaille();
+      for (const m of livres.modifies) {
+        tx.set(moisRef(companyId, m), { ecritures: livres.mois.get(m) ?? [], updatedAt: serverTimestamp() });
+      }
+      if (livres.numerosModifies) tx.set(dataRef(companyId, 'numeros'), { exercices: livres.numeros, updatedAt: serverTimestamp() });
+      if (livres.importsModifies) tx.set(dataRef(companyId, 'imports'), { imports: livres.imports, updatedAt: serverTimestamp() });
+      for (const [mois, balance] of livres.balances) {
+        const ref = dataRef(companyId, `precedente-${mois}`);
+        if (balance) tx.set(ref, { ...balance, updatedAt: serverTimestamp() });
+        else tx.delete(ref);
+      }
+      if (livres.modifies.size) tx.update(companyRef(companyId), statsPatch(livres.delta, [...livres.modifies]));
+      return result;
+    });
 
   /**
    * Deletes the company's data documents. Members list the collection; for the
@@ -246,51 +284,47 @@ export function createFirestoreRepository(db: Firestore, user: RepositoryUser): 
       return snaps.flatMap((snap) => (snap.exists() ? fromStored(snap.data().ecritures) : []));
     },
 
-    async saveEcriture(companyId, ecriture, ancienMois) {
-      const mois = moisDe(ecriture.date);
-      const moved = ancienMois && ancienMois !== mois ? ancienMois : null;
-      await runTransaction(db, async (tx) => {
-        const target = await tx.get(moisRef(companyId, mois));
-        const old = moved ? await tx.get(moisRef(companyId, moved)) : null;
-        const before = target.exists() ? fromStored(target.data().ecritures) : [];
-        let existed = before.some((e) => e.id === ecriture.id);
-        if (moved && old) {
-          const oldList = old.exists() ? fromStored(old.data().ecritures) : [];
-          existed ||= oldList.some((e) => e.id === ecriture.id);
-          tx.set(moisRef(companyId, moved), { ecritures: remove(oldList, ecriture.id), updatedAt: serverTimestamp() });
-        }
-        tx.set(moisRef(companyId, mois), { ecritures: upsert(before, ecriture), updatedAt: serverTimestamp() });
-        tx.update(companyRef(companyId), statsPatch(existed ? 0 : 1, mois));
-      });
+    saveEcriture(companyId, exercice, ecriture, { ancienMois, impose, validerPar } = {}) {
+      const mois = [moisDe(ecriture.date), ...(ancienMois ? [ancienMois] : [])];
+      const valider = validerPar === undefined ? undefined : { par: validerPar, le: new Date().toISOString() };
+      return transaction(companyId, { exercices: [exercice], mois }, (l) => l.enregistrer(ecriture, exercice, { ancienMois, impose, valider }));
     },
 
-    async deleteEcriture(companyId, ecriture) {
+    deleteEcriture(companyId, exercice, ecriture) {
       const mois = moisDe(ecriture.date);
-      await runTransaction(db, async (tx) => {
-        const snap = await tx.get(moisRef(companyId, mois));
-        const before = snap.exists() ? fromStored(snap.data().ecritures) : [];
-        tx.set(moisRef(companyId, mois), { ecritures: remove(before, ecriture.id), updatedAt: serverTimestamp() });
-        if (before.some((e) => e.id === ecriture.id)) tx.update(companyRef(companyId), statsPatch(-1));
-      });
+      return transaction(companyId, { exercices: [exercice], mois: [mois] }, (l) => l.supprimer(ecriture.id, mois, exercice));
     },
 
-    async validerEcritures(companyId, annee, ecritures, par) {
-      const months = [...new Set(ecritures.map((e) => moisDe(e.date)))];
-      return runTransaction(db, async (tx) => {
-        const counterSnap = await tx.get(dataRef(companyId, 'compteurs'));
-        const monthSnaps = await Promise.all(months.map((m) => tx.get(moisRef(companyId, m))));
-        const compteurs: Compteurs = { ...((counterSnap.exists() ? counterSnap.data().compteurs : null) ?? {}) };
-        const byMonth = new Map(
-          months.map((m, i) => [m, monthSnaps[i].exists() ? fromStored(monthSnaps[i].data().ecritures) : []]),
-        );
-        const validated = valider(byMonth, compteurs, ecritures, annee, par, new Date().toISOString());
-        if (validated.length === 0) return [];
-        tx.set(dataRef(companyId, 'compteurs'), { compteurs, updatedAt: serverTimestamp() });
-        for (const [m, list] of byMonth) {
-          tx.set(moisRef(companyId, m), { ecritures: list.map(toStored), updatedAt: serverTimestamp() });
-        }
-        return validated;
-      });
+    validerEcritures(companyId, exercice, ecritures, par) {
+      const mois = ecritures.map((e) => moisDe(e.date));
+      return transaction(companyId, { exercices: [exercice], mois }, (l) => l.valider(ecritures, exercice, par, new Date().toISOString()));
+    },
+
+    reimputer(companyId, exercice, demande) {
+      // Every month: a line may already be moved by a correcting entry of another month.
+      return transaction(companyId, { exercices: [exercice], mois: moisDeExercice(exercice) }, (l) => l.reimputer(demande, exercice));
+    },
+
+    importer(companyId, exercices, lot) {
+      const mois = [...lot.ecritures.map((e) => moisDe(e.date)), ...(lot.ouverture ? moisDeExercice(exercices[0]) : [])];
+      return transaction(companyId, { exercices, mois, imports: true }, (l) => l.importer(lot, exercices));
+    },
+
+    async loadImports(companyId) {
+      const snap = await getDoc(dataRef(companyId, 'imports'));
+      return (snap.exists() ? (snap.data().imports as ImportRecord[] | undefined) : undefined) ?? [];
+    },
+
+    annulerImport(companyId, exercices, importId) {
+      // Every month of its exercices: an imported draft may have been moved to another date.
+      return transaction(companyId, { exercices, mois: exercices.flatMap(moisDeExercice), imports: true }, (l) => l.annulerImport(importId, exercices));
+    },
+
+    async loadBalancePrecedente(companyId, debut) {
+      const snap = await getDoc(dataRef(companyId, `precedente-${moisDe(debut)}`));
+      if (!snap.exists()) return null;
+      const { annee, au, lignes, fichier, importId } = snap.data() as BalancePrecedente;
+      return { annee, au, lignes, fichier, importId };
     },
 
     async resetCompanyData(company) {

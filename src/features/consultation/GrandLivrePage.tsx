@@ -1,6 +1,6 @@
 import clsx from 'clsx';
-import { BookOpen } from 'lucide-react';
-import { useMemo } from 'react';
+import { ArrowRightLeft, BookOpen } from 'lucide-react';
+import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Badge, PageHeader } from '@/components/ui';
 import { moisDe } from '@/features/saisie/ecritures';
@@ -11,7 +11,8 @@ import { formatDate } from '@/features/societes/model';
 import { usePageActions } from '@/layout/actions';
 import { download } from '@/lib/csv';
 import { useCompany } from '@/lib/company';
-import { grandLivre, grandLivreToCsv } from './calculs';
+import { dansIntervalle, grandLivre, grandLivreToCsv } from './calculs';
+import { Reimputer } from './Reimputer';
 import {
   Montant,
   PeriodeFilters,
@@ -42,13 +43,6 @@ const RACCOURCIS = [
   { label: 'Produits', de: '7', a: '7' },
 ];
 
-/** Account numbers between two prefixes (both inclusive, either may be empty). */
-function dansIntervalle(compte: string, de: string, a: string): boolean {
-  if (de && compte < de) return false;
-  if (a && compte.slice(0, a.length) > a) return false;
-  return true;
-}
-
 function GrandLivreView() {
   const { ecritures, journaux } = useCompta();
   const { company } = useCompany();
@@ -59,6 +53,8 @@ function GrandLivreView() {
   const de = (params.get('de') ?? '').replace(/\D/g, '');
   const a = (params.get('a') ?? '').replace(/\D/g, '');
   const journalByCode = useMemo(() => new Map(journaux.map((j) => [j.code, j])), [journaux]);
+
+  const [reimputer, setReimputer] = useState<string | null>(null);
 
   const { du, au, brouillards } = periode;
   const comptes = useMemo(
@@ -143,8 +139,8 @@ function GrandLivreView() {
                 <tr>
                   <th className={TH}>Date</th>
                   <th className={TH}>Journal</th>
-                  <th className={TH}>N°</th>
-                  <th className={TH}>Pièce</th>
+                  <th className={TH}>N° de pièce</th>
+                  <th className={TH}>Référence</th>
                   <th className={TH}>Libellé</th>
                   <th className={clsx(TH, 'text-right')}>Débit</th>
                   <th className={clsx(TH, 'text-right')}>Crédit</th>
@@ -163,6 +159,11 @@ function GrandLivreView() {
                         {c.compte}
                       </Link>{' '}
                       <span className="font-semibold">{libelle(c.compte) || 'Compte inconnu'}</span>
+                      {c.lignes.length > 0 && (
+                        <button type="button" className="btn btn-ghost ml-2 h-7 px-2 text-[13px]" onClick={() => setReimputer(c.compte)}>
+                          <ArrowRightLeft className="size-3.5" /> Réimputer
+                        </button>
+                      )}
                     </td>
                     <td colSpan={2} className="border-b border-line px-3 py-2.5 text-right text-xs text-muted">
                       Report à nouveau
@@ -183,7 +184,8 @@ function GrandLivreView() {
                           {j ? <JournalCode journal={j} /> : <span className="font-mono text-xs">{l.journal}</span>}
                         </td>
                         <td className="border-b border-line/60 px-3 py-2">
-                          {l.brouillard ? <Badge tone="warning">Brouillard</Badge> : <span className="font-mono text-[12.5px]">{l.numero}</span>}
+                          <span className="num mr-1.5 font-semibold">{l.ordre || '—'}</span>
+                          {l.brouillard && <Badge tone="warning">Brouillard</Badge>}
                         </td>
                         <td className="border-b border-line/60 px-3 py-2 text-muted">{l.piece || '—'}</td>
                         <td className="max-w-[22rem] truncate border-b border-line/60 px-3 py-2">{l.libelle}</td>
@@ -223,6 +225,7 @@ function GrandLivreView() {
           période.
         </p>
       )}
+      {reimputer !== null && <Reimputer compte={reimputer} onClose={() => setReimputer(null)} />}
     </>
   );
 }

@@ -1,7 +1,7 @@
 import { sortAccounts, type Account } from '@/features/plan-comptable/accounts';
-import { moisDe } from '@/features/saisie/ecritures';
+import { moisDe, moisDeExercice } from '@/features/saisie/ecritures';
 import type { Journal } from '@/features/saisie/journaux';
-import { fromStored, remove, upsert, valider, type Compteurs } from '@/features/saisie/stockage';
+import { fromStored, Livres, type BalancePrecedente, type ExerciceRef, type ImportRecord, type Numeros } from '@/features/saisie/stockage';
 import type { Tiers } from '@/features/tiers/model';
 import { companyCode, exerciceCalendaire, type Company } from '@/features/societes/model';
 import { DemoLimitError, type AdminCompany, type Note, type Repository } from './repository';
@@ -90,6 +90,27 @@ function companies(): Company[] {
   return seeded;
 }
 
+/** Same steps as the Firestore transaction: a refusal writes nothing. */
+function transaction<T>(companyId: string, lu: { exercices: ExerciceRef[]; mois?: string[] }, run: (livres: Livres) => T): T {
+  const numeros = structuredClone(get<Numeros>(dataKey(companyId, 'numeros')) ?? {});
+  const mois = Livres.moisALire(numeros, lu.exercices, lu.mois ?? []);
+  const livres = new Livres(
+    new Map(mois.map((m) => [m, fromStored(get(moisKey(companyId, m)))])),
+    numeros,
+    get<ImportRecord[]>(dataKey(companyId, 'imports')) ?? [],
+  );
+  const result = run(livres);
+  livres.verifierTaille();
+  for (const m of livres.modifies) write(moisKey(companyId, m), livres.mois.get(m) ?? []);
+  if (livres.numerosModifies) write(dataKey(companyId, 'numeros'), livres.numeros);
+  if (livres.importsModifies) write(dataKey(companyId, 'imports'), livres.imports);
+  for (const [mois, balance] of livres.balances) {
+    if (balance) write(dataKey(companyId, `precedente-${mois}`), balance);
+    else removeKey(dataKey(companyId, `precedente-${mois}`));
+  }
+  return result;
+}
+
 export function createLocalRepository(): Repository {
   return {
     kind: 'demo',
@@ -163,29 +184,41 @@ export function createLocalRepository(): Repository {
       return mois.flatMap((m) => fromStored(get(moisKey(companyId, m))));
     },
 
-    async saveEcriture(companyId, ecriture, ancienMois) {
-      const mois = moisDe(ecriture.date);
-      const moved = ancienMois && ancienMois !== mois ? ancienMois : null;
-      // Compute both months before writing, so a refusal changes nothing.
-      const old = moved ? remove(fromStored(get(moisKey(companyId, moved))), ecriture.id) : null;
-      const target = upsert(fromStored(get(moisKey(companyId, mois))), ecriture);
-      if (moved && old) write(moisKey(companyId, moved), old);
-      write(moisKey(companyId, mois), target);
+    async saveEcriture(companyId, exercice, ecriture, { ancienMois, impose, validerPar } = {}) {
+      const mois = [moisDe(ecriture.date), ...(ancienMois ? [ancienMois] : [])];
+      const valider = validerPar === undefined ? undefined : { par: validerPar, le: new Date().toISOString() };
+      return transaction(companyId, { exercices: [exercice], mois }, (l) => l.enregistrer(ecriture, exercice, { ancienMois, impose, valider }));
     },
 
-    async deleteEcriture(companyId, ecriture) {
+    async deleteEcriture(companyId, exercice, ecriture) {
       const mois = moisDe(ecriture.date);
-      write(moisKey(companyId, mois), remove(fromStored(get(moisKey(companyId, mois))), ecriture.id));
+      transaction(companyId, { exercices: [exercice], mois: [mois] }, (l) => l.supprimer(ecriture.id, mois, exercice));
     },
 
-    async validerEcritures(companyId, annee, ecritures, par) {
-      const months = [...new Set(ecritures.map((e) => moisDe(e.date)))];
-      const compteurs: Compteurs = { ...(get<Compteurs>(dataKey(companyId, 'compteurs')) ?? {}) };
-      const byMonth = new Map(months.map((m) => [m, fromStored(get(moisKey(companyId, m)))]));
-      const validated = valider(byMonth, compteurs, ecritures, annee, par, new Date().toISOString());
-      write(dataKey(companyId, 'compteurs'), compteurs);
-      for (const [m, list] of byMonth) write(moisKey(companyId, m), list);
-      return validated;
+    async validerEcritures(companyId, exercice, ecritures, par) {
+      const mois = ecritures.map((e) => moisDe(e.date));
+      return transaction(companyId, { exercices: [exercice], mois }, (l) => l.valider(ecritures, exercice, par, new Date().toISOString()));
+    },
+
+    async reimputer(companyId, exercice, demande) {
+      return transaction(companyId, { exercices: [exercice], mois: moisDeExercice(exercice) }, (l) => l.reimputer(demande, exercice));
+    },
+
+    async importer(companyId, exercices, lot) {
+      const mois = [...lot.ecritures.map((e) => moisDe(e.date)), ...(lot.ouverture ? moisDeExercice(exercices[0]) : [])];
+      return transaction(companyId, { exercices, mois }, (l) => l.importer(lot, exercices));
+    },
+
+    async loadImports(companyId) {
+      return get<ImportRecord[]>(dataKey(companyId, 'imports')) ?? [];
+    },
+
+    async annulerImport(companyId, exercices, importId) {
+      return transaction(companyId, { exercices, mois: exercices.flatMap(moisDeExercice) }, (l) => l.annulerImport(importId, exercices));
+    },
+
+    async loadBalancePrecedente(companyId, debut) {
+      return get<BalancePrecedente>(dataKey(companyId, `precedente-${moisDe(debut)}`));
     },
 
     async resetCompanyData(company) {

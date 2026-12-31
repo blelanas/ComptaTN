@@ -31,12 +31,14 @@ describe('dataDocNames', () => {
     expect(names).toContain('ecritures-2026-12');
     expect(names).toContain('ecritures-2027-12');
     expect(names).not.toContain('ecritures-2023-12');
-    expect(names).toHaveLength(FIXED_DATA_DOCS.length + 4 * 12);
+    expect(names).toHaveLength(FIXED_DATA_DOCS.length + 4 * 12 * 2);
   });
 
   it('adds the recorded months, even outside the exercices', () => {
     const names = dataDocNames({ exercices: [exerciceCalendaire(2026)] }, ['2019-05', '2026-03', 'bad']);
     expect(names).toContain('ecritures-2019-05');
+    // The closing balance kept with an opening entry of that month.
+    expect(names).toContain('precedente-2019-05');
     expect(names.filter((n) => n === 'ecritures-2026-03')).toHaveLength(1);
     expect(names.some((n) => n.includes('bad'))).toBe(false);
   });
@@ -62,6 +64,7 @@ const ecriture = (id: string, date: string): Ecriture => ({
   id,
   journal: 'ACH',
   date,
+  ordre: 1,
   piece: '',
   libelle: 'Test',
   lignes: [
@@ -86,8 +89,8 @@ describe('local repository: reset and delete', () => {
       await repo.savePlan(c.id, [{ numero: '60100001', libelle: 'Achats spéciaux', actif: true, origine: 'perso' }]);
       await repo.saveJournaux(c.id, [{ code: 'XX', libelle: 'Spécial', type: 'od', contrepartie: '', actif: true }]);
       await repo.saveTiers(c.id, [{ ...emptyTiers('fournisseur'), id: 't1', nom: 'Fournisseur', compte: '40100001', actif: true }]);
-      await repo.saveEcriture(c.id, ecriture(`${c.id}-1`, '2026-02-10'));
-      await repo.saveEcriture(c.id, ecriture(`${c.id}-2`, '2026-03-10'));
+      await repo.saveEcriture(c.id, ex, ecriture(`${c.id}-1`, '2026-02-10'));
+      await repo.saveEcriture(c.id, ex, ecriture(`${c.id}-2`, '2026-03-10'));
     }
 
     let all = await repo.listAllCompanies();

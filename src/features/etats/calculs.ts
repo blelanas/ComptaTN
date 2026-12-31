@@ -222,11 +222,10 @@ export interface Controle {
   valeur: number;
 }
 
-const somme = (soldes: Map<string, Millimes>, ...prefixes: string[]) => {
-  let total = 0;
-  for (const [compte, solde] of soldes) if (prefixes.some((p) => compte.startsWith(p))) total += solde;
-  return total;
-};
+const commencePar = (soldes: Map<string, Millimes>, prefixe: string) => [...soldes].filter(([c]) => c.startsWith(prefixe)).map(([, s]) => s);
+const somme = (soldes: Map<string, Millimes>, prefixe: string) => commencePar(soldes, prefixe).reduce((t, s) => t + s, 0);
+/** Each account on its own: a debit on one and a credit on another do not settle them. */
+const nonSoldes = (soldes: Map<string, Millimes>, prefixe: string) => commencePar(soldes, prefixe).reduce((t, s) => t + Math.abs(s), 0);
 
 export function controles(
   etats: Etats,
@@ -242,7 +241,7 @@ export function controles(
   };
   const { soldes } = etats;
   add('desequilibre', 'erreur', totalActifs(etats) - totalPassifs(etats));
-  if (precedentAvecEcritures && !ecritures.some((e) => journauxAN.has(e.journal) && (arrete.brouillards || e.statut === 'validee'))) {
+  if (precedentAvecEcritures && !ecritures.some((e) => journauxAN.has(e.journal) && e.date <= arrete.au && (arrete.brouillards || e.statut === 'validee'))) {
     add('ouverture', 'erreur', 1);
   }
   for (const [compte, solde] of soldes) {
@@ -252,11 +251,10 @@ export function controles(
     }
   }
   if (arrete.brouillards) add('brouillards', 'attention', ecritures.filter((e) => e.statut === 'brouillard' && e.date <= arrete.au).length);
-  add('attente', 'attention', somme(soldes, '46'));
-  add('virements', 'attention', somme(soldes, '58'));
+  add('attente', 'attention', nonSoldes(soldes, '46'));
+  add('virements', 'attention', nonSoldes(soldes, '58'));
   add('compte13', 'attention', -somme(soldes, '13'));
   // 603 without its 4th digit: goods or supplies? The total is right either way.
-  const imprecis = [...soldes].filter(([c]) => c.startsWith('6030')).reduce((t, [, s]) => t + s, 0);
-  add('stocks603', 'attention', imprecis);
+  add('stocks603', 'attention', somme(soldes, '6030'));
   return out;
 }

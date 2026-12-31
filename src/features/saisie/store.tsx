@@ -24,6 +24,7 @@ import {
   type Solde,
 } from './ecritures';
 import { defaultJournaux, sortJournaux, type Journal } from './journaux';
+import { avecNumeros, type DemandeReimputation, type ResultatReimputation } from './stockage';
 
 /**
  * Journals, tiers and the entries of the selected exercice, for the current company.
@@ -51,19 +52,33 @@ interface ComptaContextValue {
   updateTiers: (id: string, draft: TiersDraft) => void;
   setTiersActif: (id: string, actif: boolean) => void;
   removeTiers: (id: string) => void;
+  /** Adds several at once, on accounts chosen by the caller (import): the accounts are created too. */
+  addTiersEnLot: (list: { draft: TiersDraft; compte: string }[]) => void;
+  /** Sends journals and tiers now; false when the server refused (see `saveError`). */
+  enregistrerFiches: () => Promise<boolean>;
 
   ecritures: Ecriture[];
   soldes: Map<string, Solde>;
   comptesUtilises: Set<string>;
-  /** Saves a draft (new when `existing` is undefined); validates it too when `valider` is true. */
-  saveEcriture: (draft: EcritureDraft, existing: Ecriture | undefined, valider: boolean) => Promise<Ecriture>;
+  /**
+   * Saves a draft (new when `existing` is undefined); validates it too when `valider` is true.
+   * With `impose`, a piece number already taken is refused instead of replaced by the next one.
+   */
+  saveEcriture: (draft: EcritureDraft, existing: Ecriture | undefined, valider: boolean, impose?: boolean) => Promise<Ecriture>;
   deleteEcriture: (ecriture: Ecriture) => Promise<void>;
   validerEcritures: (ecritures: Ecriture[]) => Promise<Ecriture[]>;
+  reimputer: (demande: Omit<DemandeReimputation, 'par' | 'le'>) => Promise<ResultatReimputation>;
+  /** Loads the entries again (after an import or its cancellation). */
+  recharger: () => Promise<void>;
 }
 
 const ComptaContext = createContext<ComptaContextValue | null>(null);
 
 const SAVE_DELAY_MS = 600;
+
+/** Two exercices may share a month: keep the right dates, and give every entry its number. */
+const deLExercice = (ecritures: Ecriture[], debut: string, fin: string) =>
+  sortEcritures(avecNumeros(ecritures.filter((e) => e.date >= debut && e.date <= fin)));
 
 export function ComptaProvider({ children }: { children: ReactNode }) {
   const { dataVersion, company, exercice } = useCompany();
@@ -124,6 +139,7 @@ export function ComptaProvider({ children }: { children: ReactNode }) {
 
   const mois = useMemo(() => moisDeExercice(exercice), [exercice]);
   const moisKey = mois.join(',');
+  const { debut, fin } = exercice;
 
   useEffect(() => {
     flush();
@@ -137,7 +153,7 @@ export function ComptaProvider({ children }: { children: ReactNode }) {
         tiersRef.current = sortTiers(t);
         setJournaux(journauxRef.current);
         setTiers(tiersRef.current);
-        setEcritures(sortEcritures(e));
+        setEcritures(deLExercice(e, debut, fin));
         setStatus('ready');
       })
       .catch((err) => {
@@ -148,7 +164,7 @@ export function ComptaProvider({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [company.id, moisKey, repo, flush, reloadKey, dataVersion]);
+  }, [company.id, moisKey, debut, fin, repo, flush, reloadKey, dataVersion]);
 
   useEffect(() => {
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
@@ -244,15 +260,25 @@ export function ComptaProvider({ children }: { children: ReactNode }) {
         if (!utilises.has(t.compte)) plan.remove(t.compte);
         setT(tiersRef.current.filter((x) => x.id !== id));
       },
+      addTiersEnLot: (list) => {
+        if (list.length === 0) return;
+        setT([...tiersRef.current, ...list.map(({ draft, compte }) => ({ ...cleanTiers(draft), id: newTiersId(), compte, actif: true }))]);
+      },
+      enregistrerFiches: async () => {
+        flush();
+        await chain.current;
+        return dirty.current === null;
+      },
 
       ecritures,
       soldes,
       comptesUtilises: utilises,
-      saveEcriture: async (draft, existing, valider) => {
+      saveEcriture: async (draft, existing, valider, impose) => {
         const clean = cleanEcriture(draft);
         const now = new Date().toISOString();
         const ecriture: Ecriture = {
           ...clean,
+          ordre: clean.ordre ?? 0,
           id: existing?.id ?? newEcritureId(),
           statut: 'brouillard',
           numero: '',
@@ -261,21 +287,30 @@ export function ComptaProvider({ children }: { children: ReactNode }) {
           validePar: '',
           valideLe: '',
         };
-        await repo.saveEcriture(company.id, ecriture, existing ? moisDe(existing.date) : undefined);
-        replaceLocal([ecriture]);
-        if (!valider) return ecriture;
-        const [done] = await repo.validerEcritures(company.id, exercice.annee, [ecriture], user.nom);
-        if (done) replaceLocal([done]);
-        return done ?? ecriture;
+        const saved = await repo.saveEcriture(company.id, exercice, ecriture, {
+          ancienMois: existing && moisDe(existing.date),
+          impose,
+          validerPar: valider ? user.nom : undefined,
+        });
+        replaceLocal([saved]);
+        return saved;
       },
       deleteEcriture: async (ecriture) => {
-        await repo.deleteEcriture(company.id, ecriture);
+        await repo.deleteEcriture(company.id, exercice, ecriture);
         replaceLocal([], ecriture.id);
       },
       validerEcritures: async (list) => {
-        const done = await repo.validerEcritures(company.id, exercice.annee, list, user.nom);
+        const done = await repo.validerEcritures(company.id, exercice, list, user.nom);
         replaceLocal(done);
         return done;
+      },
+      reimputer: async (demande) => {
+        const r = await repo.reimputer(company.id, exercice, { ...demande, par: user.nom, le: new Date().toISOString() });
+        replaceLocal(r.od ? [...r.modifiees, r.od] : r.modifiees);
+        return r;
+      },
+      recharger: async () => {
+        setEcritures(deLExercice(await repo.loadEcritures(company.id, moisKey.split(',')), exercice.debut, exercice.fin));
       },
     }),
     [
@@ -289,7 +324,8 @@ export function ComptaProvider({ children }: { children: ReactNode }) {
       soldes,
       utilises,
       company.id,
-      exercice.annee,
+      exercice,
+      moisKey,
       flush,
       setJ,
       setT,
