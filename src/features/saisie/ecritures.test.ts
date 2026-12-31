@@ -6,6 +6,8 @@ import { formatMontant, montantInput, parseMontant } from '@/lib/money';
 import {
   COMPTES,
   cleanEcriture,
+  foliosDe,
+  type Ecriture as EcritureFolio,
   ecrituresToCsv,
   genererLignes,
   hasErrors,
@@ -291,5 +293,23 @@ describe('tiers', () => {
     );
     expect(Object.keys(errors).sort()).toEqual(['delaiPaiement', 'email', 'matriculeFiscal', 'nom']);
     expect(validateTiers({ ...emptyTiers('client'), nom: 'A', matriculeFiscal: '1234567A' }, [existing], 't1')).toEqual({});
+  });
+});
+
+describe('entries by journal and month', () => {
+  const e = (id: string, journal: string, date: string, montant: number, statut: EcritureFolio['statut'] = 'validee'): EcritureFolio => ({
+    id, journal, date, ordre: 1, piece: '', libelle: id, statut, numero: '', creePar: '', creeLe: '', validePar: '', valideLe: '',
+    lignes: [{ compte: '60700000', libelle: '', debit: montant, credit: 0 }, { compte: '53200000', libelle: '', debit: 0, credit: montant }],
+  });
+
+  it('counts and adds up each journal of each month, latest month first', () => {
+    const list = [e('a', 'ACH', '2026-01-05', 1000), e('b', 'ACH', '2026-01-31', 500, 'brouillard'), e('c', 'VTE', '2026-01-10', 700), e('d', 'ACH', '2026-02-01', 200), e('x', 'OLD', '2026-01-01', 1)];
+    expect(foliosDe(list, ['VTE', 'ACH'])).toEqual([
+      { journal: 'ACH', mois: '2026-02', pieces: 1, brouillards: 0, debit: 200, credit: 200 },
+      { journal: 'VTE', mois: '2026-01', pieces: 1, brouillards: 0, debit: 700, credit: 700 },
+      { journal: 'ACH', mois: '2026-01', pieces: 2, brouillards: 1, debit: 1500, credit: 1500 },
+      { journal: 'OLD', mois: '2026-01', pieces: 1, brouillards: 0, debit: 1, credit: 1 },
+    ]);
+    expect(foliosDe([], ['ACH'])).toEqual([]);
   });
 });

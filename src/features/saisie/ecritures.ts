@@ -449,3 +449,31 @@ export function ecrituresToCsv(ecritures: Ecriture[]): string {
   }
   return toCsv(rows);
 }
+
+/** Entries of one journal in one month. */
+export interface Folio {
+  journal: string;
+  mois: string;
+  pieces: number;
+  brouillards: number;
+  debit: Millimes;
+  credit: Millimes;
+}
+
+/** One line per journal and month that has entries: latest month first, then the order of the journals. */
+export function foliosDe(ecritures: Ecriture[], codes: string[]): Folio[] {
+  const parCle = new Map<string, Folio>();
+  for (const e of ecritures) {
+    const mois = moisDe(e.date);
+    const cle = `${mois}|${e.journal}`;
+    const f = parCle.get(cle) ?? { journal: e.journal, mois, pieces: 0, brouillards: 0, debit: 0, credit: 0 };
+    parCle.set(cle, f);
+    const t = totaux(e.lignes);
+    f.pieces++;
+    if (e.statut === 'brouillard') f.brouillards++;
+    f.debit += t.debit;
+    f.credit += t.credit;
+  }
+  const rang = (code: string) => (codes.includes(code) ? codes.indexOf(code) : codes.length);
+  return [...parCle.values()].sort((a, b) => b.mois.localeCompare(a.mois) || rang(a.journal) - rang(b.journal) || a.journal.localeCompare(b.journal));
+}
